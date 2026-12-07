@@ -14,6 +14,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -27,17 +28,18 @@ import com.jarvis.os.ui.theme.JarvisTokenConfig
 @Composable
 fun Phase1AiConsoleSection(
     tokens: JarvisTokenConfig,
-    guard: DeviceGuardSnapshot = DeviceGuardSnapshot(),
+    guard: DeviceGuardSnapshot,
     onNavigateRoute: (String) -> Unit = {}
 ) {
     val orchestrator = remember { AiOrchestrator() }
-    var promptInput by remember { mutableStateOf("") }
-    var modelStatus by remember { mutableStateOf("Model: ${orchestrator.currentModelName()}") }
-    var latestReply by remember { mutableStateOf("Offline AI Core ready. Load model or send a prompt.") }
-    var suggestedRoute by remember { mutableStateOf<String?>(null) }
+    var promptText by remember { mutableStateOf("open health screen") }
+    var statusText by remember { mutableStateOf("Model: ${orchestrator.currentModelName()}") }
+    var lastReply by remember { mutableStateOf("Load a local model or send a prompt to test offline AI guard.") }
+    var historyTick by remember { mutableIntStateOf(0) }
 
     val cardContainer = tokens.surface.copy(alpha = 0.94f)
     val cardBorder = BorderStroke(1.dp, tokens.primary.copy(alpha = 0.25f))
+    val turns = remember(historyTick) { orchestrator.history() }
 
     Card(
         colors = CardDefaults.cardColors(containerColor = cardContainer),
@@ -47,37 +49,36 @@ fun Phase1AiConsoleSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
-                text = "PHASE 1 • LOCAL AI CORE",
+                text = "PHASE 1 • OFFLINE AI CONSOLE",
                 style = MaterialTheme.typography.titleMedium,
                 color = tokens.primary
             )
             Text(
-                text = "$modelStatus • RAM: ${guard.availableRamMb}MB • Threads: ${guard.recommendedThreads()}",
+                text = statusText,
                 style = MaterialTheme.typography.bodySmall,
-                color = tokens.text
+                color = tokens.accent
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = {
-                        when (val res = orchestrator.loadDefaultModel(guard)) {
-                            is ModelLoadDecision.ReadyToLoad -> {
-                                modelStatus = "Loaded: ${res.model.displayName} (${res.threads}T)"
-                            }
-                            is ModelLoadDecision.Blocked -> {
-                                modelStatus = "Blocked [${res.reasonCode}]: ${res.reason}"
-                            }
+                        val decision = orchestrator.loadDefaultModel(guard)
+                        statusText = when (decision) {
+                            is ModelLoadDecision.ReadyToLoad ->
+                                "Loaded ${decision.model.displayName} (threads=${decision.threads}, ctx=${decision.contextTokens})"
+                            is ModelLoadDecision.Blocked ->
+                                "Blocked [${decision.reasonCode}]: ${decision.reason}"
                         }
                     }
                 ) {
-                    Text("Load Qwen 0.5B")
+                    Text("Load Default Model")
                 }
                 Button(
                     onClick = {
                         orchestrator.unloadModel()
-                        modelStatus = "Model: ${orchestrator.currentModelName()}"
+                        statusText = "Model: ${orchestrator.currentModelName()}"
                     }
                 ) {
                     Text("Unload")
@@ -85,38 +86,52 @@ fun Phase1AiConsoleSection(
             }
 
             OutlinedTextField(
-                value = promptInput,
-                onValueChange = { promptInput = it },
+                value = promptText,
+                onValueChange = { promptText = it },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("Ask JARVIS (Offline)") },
+                label = { Text("Prompt (auto-redacted)") },
                 singleLine = true
             )
 
-            Button(
-                onClick = {
-                    if (promptInput.isNotBlank()) {
-                        val turn = orchestrator.sendUserMessage(promptInput)
-                        latestReply = turn.assistantTurn.content
-                        suggestedRoute = turn.proposedAction?.actionId
-                            ?.takeIf { it.startsWith("navigate:") }
-                            ?.removePrefix("navigate:")
-                        promptInput = ""
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = {
+                        if (promptText.isNotBlank()) {
+                            val res = orchestrator.sendUserMessage(promptText)
+                            lastReply = res.assistantTurn.content
+                            historyTick++
+                            val proposed = res.proposedAction?.actionId
+                            if (proposed != null && proposed.startsWith("navigate:")) {
+                                onNavigateRoute(proposed.removePrefix("navigate:"))
+                            }
+                        }
                     }
+                ) {
+                    Text("Send Prompt")
                 }
-            ) {
-                Text("Send Prompt")
+                Button(
+                    onClick = {
+                        orchestrator.clearSession()
+                        historyTick++
+                        lastReply = "Session cleared."
+                    }
+                ) {
+                    Text("Clear")
+                }
             }
 
             Text(
-                text = latestReply,
+                text = lastReply,
                 style = MaterialTheme.typography.bodySmall,
-                color = tokens.accent
+                color = tokens.text
             )
 
-            suggestedRoute?.let { target ->
-                Button(onClick = { onNavigateRoute(target) }) {
-                    Text("Approve Navigation -> $target")
-                }
+            if (turns.isNotEmpty()) {
+                Text(
+                    text = "Session turns: ${turns.size}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = tokens.primary
+                )
             }
         }
     }
