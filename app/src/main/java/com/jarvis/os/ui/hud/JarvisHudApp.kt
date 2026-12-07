@@ -28,6 +28,10 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.jarvis.os.ai.core.CloudAiClient
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.jarvis.os.ai.core.ModelRegistry
 import com.jarvis.os.modules.daily.FocusTimerController
 import com.jarvis.os.modules.daily.NotesAndTasksRepository
@@ -200,6 +204,10 @@ fun JarvisHudApp(
 
 @Composable
 private fun AiAndStudyHudTab(studyEngine: KnowledgeStudyEngine) {
+    val ctx = LocalContext.current
+    var provider by remember { mutableStateOf(CloudAiClient.getProvider(ctx)) }
+    var apiKey by remember { mutableStateOf(CloudAiClient.getApiKey(ctx)) }
+    var keyStatus by remember { mutableStateOf(if (apiKey.isNotBlank()) "Key Active ($provider)" else "Offline Mode (No Key)") }
     var topic by remember { mutableStateOf("") }
     var noteBody by remember { mutableStateOf("") }
     var tick by remember { mutableIntStateOf(0) }
@@ -208,6 +216,32 @@ private fun AiAndStudyHudTab(studyEngine: KnowledgeStudyEngine) {
 
     LazyColumn(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
+            Card(colors = CardDefaults.cardColors(containerColor = HudSurface), border = BorderStroke(1.dp, HudCardBorder)) {
+                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("CLOUD AI API KEY • $keyStatus", color = HudAmber, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { provider = "GEMINI" }) { Text("GEMINI", fontSize = 10.sp) }
+                        Button(onClick = { provider = "OPENAI_GROQ" }) { Text("GROQ / OPENAI", fontSize = 10.sp) }
+                    }
+                    OutlinedTextField(
+                        value = apiKey, onValueChange = { apiKey = it }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+                        placeholder = { Text("Paste AIza... or gsk_/sk-... key", color = HudTextMuted) },
+                        colors = OutlinedTextFieldDefaults.colors(focusedTextColor = HudTextPrimary, unfocusedTextColor = HudTextPrimary, focusedBorderColor = HudCyan)
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = {
+                            CloudAiClient.saveConfig(ctx, provider, apiKey)
+                            keyStatus = if (apiKey.isNotBlank()) "Saved ($provider)" else "Cleared (Offline Mode)"
+                        }) { Text("SAVE KEY") }
+                        Button(onClick = {
+                            apiKey = ""
+                            CloudAiClient.saveConfig(ctx, provider, "")
+                            keyStatus = "Cleared (Offline Mode)"
+                        }) { Text("CLEAR") }
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
             Text("OFFLINE AI MODEL REGISTRY (DEFAULT: JARVIS NANO 0.5B)", color = HudCyan, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 12.sp)
         }
         items(models) { m ->
