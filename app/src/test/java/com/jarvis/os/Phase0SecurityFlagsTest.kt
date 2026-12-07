@@ -37,7 +37,7 @@ class Phase0SecurityFlagsTest {
         for (i in 1..5) {
             lastResult = pin.unlock("9999", nowMs = 3000L + i * 100L)
         }
-        assertTrue(lastResult is PinUnlockResult.WrongPin)
-        assertEquals(30L, (lastResult as PinUnlockResult.WrongPin).cooldownSeconds)
+        assertTrue(lastResult is PinUnlockResult.LockedOut)
+        assertEquals(29_800L, (lastResult as PinUnlockResult.LockedOut).retryAfterMs)
     }
 }
