@@ -213,7 +213,7 @@ private fun AiAndStudyHudTab(studyEngine: KnowledgeStudyEngine) {
         items(models) { m ->
             Card(colors = CardDefaults.cardColors(containerColor = HudSurface), border = BorderStroke(1.dp, HudCardBorder)) {
                 Column(Modifier.fillMaxWidth().padding(10.dp)) {
-                    Text("${m.displayName} (${m.quantization})", color = HudAmber, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Text("${m.displayName} (${m.modelId})", color = HudAmber, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     Text("RAM Required: ${m.minRamMb} MB • Ctx: ${m.contextTokens}", color = HudTextMuted, fontSize = 11.sp)
                 }
             }
@@ -256,7 +256,7 @@ private fun WorkspaceFullTab(dailyRepo: NotesAndTasksRepository, habitEngine: Ha
         item {
             Card(colors = CardDefaults.cardColors(containerColor = HudSurface), border = BorderStroke(1.dp, HudCardBorder)) {
                 Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("FOCUS TIMER: ${focusState.remainingSeconds / 60}m ${focusState.remainingSeconds % 60}s (${if (focusState.running) "ACTIVE" else "PAUSED"})", color = HudAmber, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+                    Text("FOCUS TIMER: ${focusState.remainingSeconds / 60}m ${focusState.remainingSeconds % 60}s (${focusState.phase})", color = HudAmber, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = { focusState = focusTimer.startFocus() }) { Text("START") }
                         Button(onClick = { focusState = focusTimer.tick(60) }) { Text("-1 MIN") }
@@ -286,8 +286,8 @@ private fun WorkspaceFullTab(dailyRepo: NotesAndTasksRepository, habitEngine: Ha
         items(habits, key = { it.id }) { h ->
             Card(colors = CardDefaults.cardColors(containerColor = HudSurface), border = BorderStroke(1.dp, HudCardBorder)) {
                 Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("${h.name} • Streak: ${h.streakDays}d", color = HudTextPrimary, modifier = Modifier.weight(1f))
-                    Button(onClick = { habitEngine.markCompleted(h.id, h.streakDays + 1); tick++ }) { Text("+1 DAY", fontSize = 10.sp) }
+                    Text("${h.title} • Streak: ${h.completedDayIndices.size}d", color = HudTextPrimary, modifier = Modifier.weight(1f))
+                    Button(onClick = { habitEngine.markCompleted(h.id, h.completedDayIndices.size + 1); tick++ }) { Text("+1 DAY", fontSize = 10.sp) }
                 }
             }
         }
@@ -340,7 +340,7 @@ private fun VaultAndAuditFullTab(
         item {
             Card(colors = CardDefaults.cardColors(containerColor = HudSurface), border = BorderStroke(1.dp, HudCardBorder)) {
                 Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("LEDGER: ₹${sum.netBalance.toInt()} • AUDIT CHAIN: ${auditChain.entries().size} entries (valid=${auditChain.verifyChain()})", color = HudCyan, fontSize = 11.sp)
+                    Text("LEDGER: ₹${sum.netBalance.toInt()} • AUDIT CHAIN: ${auditChain.snapshot().size} entries (valid=${auditChain.verifyChain()})", color = HudCyan, fontSize = 11.sp)
                     Button(onClick = {
                         backupPreview = WorkspaceSnapshotExporter.exportToJson(dailyRepo, habitEngine, budgetEngine).take(180) + "..."
                     }) { Text("EXPORT JSON SNAPSHOT") }
