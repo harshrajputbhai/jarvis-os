@@ -1,45 +1,62 @@
 package com.jarvis.os
 
+import android.app.Activity
+import android.content.Intent
 import android.os.Bundle
+import android.speech.RecognizerIntent
+import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.runtime.remember
-import com.jarvis.os.services.config.LocalAppConfig
-import com.jarvis.os.services.env.EnvironmentType
-import com.jarvis.os.services.runtime.BootIntegrityVerifier
-import com.jarvis.os.services.security.AuditChain
-import com.jarvis.os.services.storage.PersistentStorageEngine
-import com.jarvis.os.ui.screens.Phase0ShellScreen
-import com.jarvis.os.ui.theme.JarvisTheme
-import com.jarvis.os.ui.theme.loadTokensFromAssets
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.jarvis.os.ui.hud.JarvisHudApp
+import java.util.Locale
 
-class MainActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
+    private var pendingVoice by mutableStateOf<String?>(null)
 
-        val config = LocalAppConfig().normalized()
-        val auditChain = AuditChain().apply { append("APP_LAUNCH", "MainActivity onCreate") }
-        val bootReport = BootIntegrityVerifier.verifyStartup(config, auditChain, recentCrashCount = 0)
-        val storageEngine = PersistentStorageEngine(filesDir)
-        val rawAtoms = assets.open("atoms/home_atoms.json").bufferedReader().use { it.readText() }
-
-        setContent {
-            val tokens = remember(config.activeThemeAsset) {
-                loadTokensFromAssets(this, config.activeThemeAsset)
-            }
-            JarvisTheme(tokens = tokens) {
-                Phase0ShellScreen(
-                    tokens = tokens,
-                    rawAtomsJson = rawAtoms,
-                    currentEnv = EnvironmentType.NON_ROOT,
-                    storageEngine = storageEngine,
-                    initialStatus = if (bootReport.healthy) {
-                        "Boot integrity verified"
-                    } else {
-                        "Safe mode recommended: ${bootReport.findings.joinToString()}"
-                    }
-                )
+    private val micLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        if (res.resultCode == Activity.RESULT_OK) {
+            res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let {
+                if (it.isNotBlank()) pendingVoice = it
             }
         }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        tts = TextToSpeech(this, this)
+        setContent {
+            JarvisHudApp(
+                onSpeakText = { if (ttsReady) tts?.speak(it, TextToSpeech.QUEUE_FLUSH, null, "jarvis") },
+                onRequestMic = {
+                    val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                        putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
+                    }
+                    runCatching { micLauncher.launch(i) }
+                },
+                externalVoiceQuery = pendingVoice,
+                onVoiceQueryConsumed = { pendingVoice = null }
+            )
+        }
+    }
+
+    override fun onInit(status: Int) {
+        if (status == TextToSpeech.SUCCESS) {
+            tts?.language = Locale.UK
+            tts?.setPitch(0.95f)
+            ttsReady = true
+        }
+    }
+
+    override fun onDestroy() {
+        tts?.stop()
+        tts?.shutdown()
+        super.onDestroy()
     }
 }

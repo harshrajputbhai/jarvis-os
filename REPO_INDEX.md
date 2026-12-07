@@ -1,6 +1,6 @@
 # JARVIS OS — Repository File Index
 
-Generated on: 2026-12-07 16:43:21 UTC
+Generated on: 2026-12-07 17:34:04 UTC
 
 ## Tracked / Project Files
 - `.github/workflows/android-ci.yml`
