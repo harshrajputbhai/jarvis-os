@@ -3,9 +3,8 @@ package com.jarvis.os.services.runtime
 import com.jarvis.os.services.config.LocalAppConfig
 import com.jarvis.os.services.security.AuditChain
 
-data class BootCheckReport(
+data class BootIntegrityReport(
     val healthy: Boolean,
-    val safeModeRecommended: Boolean,
     val findings: List<String>
 )
 
@@ -14,27 +13,21 @@ object BootIntegrityVerifier {
         config: LocalAppConfig,
         auditChain: AuditChain,
         recentCrashCount: Int = 0
-    ): BootCheckReport {
-        val findings = ArrayList<String>()
-        var safeMode = false
-
-        if (recentCrashCount >= 2) {
-            safeMode = true
-            findings.add("Detected $recentCrashCount recent startup crashes; safe mode recommended.")
+    ): BootIntegrityReport {
+        val issues = ArrayList<String>()
+        val normalized = config.normalized()
+        if (normalized.autoLockSeconds < 15) {
+            issues.add("Auto-lock interval below minimum safety floor")
         }
         if (!auditChain.verifyChain()) {
-            safeMode = true
-            findings.add("Audit chain hash verification failed.")
+            issues.add("Audit chain hash verification failed")
         }
-        val normalized = config.normalized()
-        if (normalized.activeThemeAsset.isBlank()) {
-            findings.add("Theme asset missing; fallback to dark.json required.")
+        if (recentCrashCount >= 3) {
+            issues.add("Repeated recent crashes detected ($recentCrashCount)")
         }
-
-        return BootCheckReport(
-            healthy = findings.isEmpty(),
-            safeModeRecommended = safeMode,
-            findings = findings
+        return BootIntegrityReport(
+            healthy = issues.isEmpty(),
+            findings = issues
         )
     }
 }
