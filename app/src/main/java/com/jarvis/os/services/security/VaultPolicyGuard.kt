@@ -1,40 +1,32 @@
 package com.jarvis.os.services.security
 
-data class VaultEntryPolicyResult(
+data class VaultValidationResult(
     val allowed: Boolean,
     val sanitizedValue: String,
     val reasonCode: String
 )
 
 object VaultPolicyGuard {
-    private val suspiciousKeyRegex = Regex("""(?i)(password|passwd|secret|token|api[_-]?key|private[_-]?key)""")
+    private val validKeyRegex = Regex("""^[a-zA-Z0-9._-]{2,64}$""")
 
-    fun validateForStorage(key: String, rawValue: String): VaultEntryPolicyResult {
+    fun validateForStorage(key: String, rawValue: String): VaultValidationResult {
         val cleanKey = key.trim()
-        val redacted = SecretRedactor.redact(rawValue.trim())
-
-        if (cleanKey.isEmpty() || cleanKey.length > 80) {
-            return VaultEntryPolicyResult(
+        if (!validKeyRegex.matches(cleanKey)) {
+            return VaultValidationResult(
                 allowed = false,
                 sanitizedValue = "",
                 reasonCode = "VAULT_INVALID_KEY"
             )
         }
-        if (redacted.isEmpty()) {
-            return VaultEntryPolicyResult(
+        if (rawValue.isBlank() || rawValue.length > 4096) {
+            return VaultValidationResult(
                 allowed = false,
                 sanitizedValue = "",
-                reasonCode = "VAULT_EMPTY_VALUE"
+                reasonCode = "VAULT_INVALID_VALUE_SIZE"
             )
         }
-        if (suspiciousKeyRegex.containsMatchIn(cleanKey) && redacted != rawValue.trim()) {
-            return VaultEntryPolicyResult(
-                allowed = true,
-                sanitizedValue = redacted,
-                reasonCode = "VAULT_REDACTED_STORED"
-            )
-        }
-        return VaultEntryPolicyResult(
+        val redacted = SecretRedactor.redact(rawValue)
+        return VaultValidationResult(
             allowed = true,
             sanitizedValue = redacted,
             reasonCode = "VAULT_OK"

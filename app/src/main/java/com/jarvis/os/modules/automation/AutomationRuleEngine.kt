@@ -4,7 +4,6 @@ import com.jarvis.os.engine.actions.ActionEngine
 import com.jarvis.os.engine.actions.ActionExecutionResult
 import com.jarvis.os.engine.actions.ActionOrigin
 import com.jarvis.os.engine.atoms.SafeExpressionEvaluator
-import com.jarvis.os.services.security.AuditChain
 
 data class AutomationRule(
     val ruleId: String,
@@ -12,27 +11,29 @@ data class AutomationRule(
     val triggerEvent: String,
     val conditionExpr: String = "expr:true",
     val targetAction: String,
-    val enabled: Boolean = true,
-    val dryRunOnly: Boolean = true
+    val dryRunOnly: Boolean = true,
+    val enabled: Boolean = true
 )
 
-sealed class AutomationRunOutcome {
-    data class Executed(val ruleId: String, val message: String, val dryRun: Boolean) : AutomationRunOutcome()
-    data class Skipped(val ruleId: String, val reason: String) : AutomationRunOutcome()
-    data class Blocked(val ruleId: String, val reasonCode: String, val reason: String) : AutomationRunOutcome()
-}
+data class AutomationRunOutcome(
+    val ruleId: String,
+    val conditionMatched: Boolean,
+    val executionResult: ActionExecutionResult?
+)
 
-class AutomationRuleEngine(
-    private val auditChain: AuditChain = AuditChain()
-) {
+class AutomationRuleEngine {
     private val rules = LinkedHashMap<String, AutomationRule>()
 
     fun registerRule(rule: AutomationRule): Boolean {
         val cleanId = rule.ruleId.trim()
-        if (cleanId.isEmpty() || rule.triggerEvent.isBlank() || rule.targetAction.isBlank()) {
+        if (cleanId.isEmpty() || rule.name.isBlank() || rule.triggerEvent.isBlank() || rule.targetAction.isBlank()) {
             return false
         }
-        rules[cleanId] = rule.copy(ruleId = cleanId)
+        rules[cleanId] = rule.copy(
+            ruleId = cleanId,
+            triggerEvent = rule.triggerEvent.trim(),
+            targetAction = rule.targetAction.trim()
+        )
         return true
     }
 
@@ -45,52 +46,43 @@ class AutomationRuleEngine(
         flags: Map<String, Boolean> = emptyMap(),
         highRiskConfirmed: Boolean = false
     ): List<AutomationRunOutcome> {
-        val matching = rules.values.filter { it.triggerEvent.equals(eventName.trim(), ignoreCase = true) }
-        return matching.map { rule ->
-            if (!rule.enabled) {
-                return@map AutomationRunOutcome.Skipped(rule.ruleId, "Rule is disabled.")
-            }
-            val condPass = SafeExpressionEvaluator.evaluate(
-                expr = rule.conditionExpr,
-                capabilities = capabilities,
-                accessLevel = accessLevel,
-                flags = flags
-            )
-            if (!condPass) {
-                return@map AutomationRunOutcome.Skipped(rule.ruleId, "Condition evaluated to false.")
-            }
-            val typedAction = ActionEngine.parseActionString(
-                rawAction = rule.targetAction,
-                requestId = "auto_${rule.ruleId}_${System.currentTimeMillis()}",
-                origin = ActionOrigin.AUTOMATION,
-                dryRun = rule.dryRunOnly
-            ) ?: return@map AutomationRunOutcome.Blocked(
-                rule.ruleId,
-                "AUTO_UNREGISTERED_ACTION",
-                "Action '${rule.targetAction}' is not registered."
-            )
+        val targetEvent = eventName.trim()
+        if (targetEvent.isEmpty()) return emptyList()
 
-            val execResult = ActionEngine.authorizeAndExecute(
-                action = typedAction,
-                availableCapabilities = capabilities,
-                accessLevel = accessLevel,
-                highRiskConfirmed = highRiskConfirmed
-            )
-            when (execResult) {
-                is ActionExecutionResult.Allowed -> {
-                    auditChain.append("AUTO_RULE_ALLOWED", "rule=${rule.ruleId} action=${typedAction.actionId}")
-                    AutomationRunOutcome.Executed(rule.ruleId, execResult.message, rule.dryRunOnly)
-                }
-                is ActionExecutionResult.Denied -> {
-                    auditChain.append(
-                        "AUTO_RULE_DENIED",
-                        "rule=${rule.ruleId} action=${typedAction.actionId} code=${execResult.reasonCode}"
+        return rules.values
+            .filter { it.enabled && it.triggerEvent.equals(targetEvent, ignoreCase = true) }
+            .map { rule ->
+                val matched = SafeExpressionEvaluator.evaluate(
+                    expr = rule.conditionExpr,
+                    capabilities = capabilities,
+                    accessLevel = accessLevel,
+                    flags = flags
+                )
+                if (!matched) {
+                    AutomationRunOutcome(ruleId = rule.ruleId, conditionMatched = false, executionResult = null)
+                } else {
+                    val typed = ActionEngine.parseActionString(
+                        rawAction = rule.targetAction,
+                        requestId = "auto_${rule.ruleId}_${System.currentTimeMillis()}",
+                        origin = ActionOrigin.AUTOMATION,
+                        dryRun = rule.dryRunOnly
                     )
-                    AutomationRunOutcome.Blocked(rule.ruleId, execResult.reasonCode, execResult.message)
+                    val exec = if (typed == null) {
+                        ActionExecutionResult.Denied(
+                            actionId = rule.targetAction,
+                            reasonCode = "ACTION_NOT_ALLOWLISTED",
+                            message = "Automation target '${rule.targetAction}' is not allowlisted."
+                        )
+                    } else {
+                        ActionEngine.authorizeAndExecute(
+                            action = typed,
+                            availableCapabilities = capabilities,
+                            accessLevel = accessLevel,
+                            highRiskConfirmed = highRiskConfirmed
+                        )
+                    }
+                    AutomationRunOutcome(ruleId = rule.ruleId, conditionMatched = true, executionResult = exec)
                 }
             }
-        }
     }
-
-    fun auditValid(): Boolean = auditChain.verifyChain()
 }
