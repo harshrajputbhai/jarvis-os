@@ -77,7 +77,7 @@ fun JarvisHudApp(
     val habitEngine = remember { HabitTrackerEngine().apply { createHabit("h1", "Systems & Kernel Study") } }
     val budgetEngine = remember { BudgetLedgerEngine().apply { recordEntry("b1", LedgerEntryType.INCOME, "Wallet", 5000.0) } }
     val focusTimer = remember { FocusTimerController() }
-    val studyEngine = remember { KnowledgeStudyEngine().apply { addOrUpdateCard("s1", "C++20 addNote("s1", "C++20 & Kernel", "Zero-copy ring buffers & io_uring architecture") Kernel", "Core I/O", "Zero-copy ring buffers & io_uring architecture") } }
+    val studyEngine = remember { KnowledgeStudyEngine().apply { addOrUpdateCard("s1", "C++20 Kernel", "Core I/O", "Zero-copy ring buffers and io_uring") } }
     val auditChain = remember { AuditChain().apply { append("BOOT", "HUD_INIT_SUCCESS") } }
     val pinCtrl = remember { PinLockController() }
     val brain = remember { JarvisSmartBrain(dailyRepo, habitEngine, budgetEngine) }
