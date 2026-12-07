@@ -13,8 +13,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Verify repository layout
-        run: sh scripts/verify_repo_layout.sh
+      - name: Run repository static checks
+        run: |
+          sh scripts/verify_repo_layout.sh
+          sh scripts/validate_assets.sh
+          sh scripts/check_kotlin_syntax.sh
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
