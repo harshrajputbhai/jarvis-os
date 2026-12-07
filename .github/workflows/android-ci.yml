@@ -22,13 +22,18 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew || true
-
-      - name: Run unit tests (or check wrapper)
+      - name: Setup Gradle Wrapper and Run Tests + APK Build
         run: |
-          if [ -x "./gradlew" ]; then
-            ./gradlew testDebugUnitTest --stacktrace
-          else
-            echo "Gradle wrapper missing; add wrapper files to run ./gradlew"
+          if [ ! -f "gradle/wrapper/gradle-wrapper.jar" ]; then
+            gradle wrapper --gradle-version 8.7 --distribution-type bin
           fi
+          chmod +x gradlew
+          ./gradlew testDebugUnitTest assembleDebug --stacktrace
+
+      - name: Upload Debug APK Artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jarvis-os-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: ignore
