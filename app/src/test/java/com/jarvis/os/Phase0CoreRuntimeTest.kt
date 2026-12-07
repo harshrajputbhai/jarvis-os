@@ -1,7 +1,7 @@
 package com.jarvis.os
 
 import com.jarvis.os.engine.state.EventBus
-import com.jarvis.os.engine.events.JarvisEvent
+import com.jarvis.os.engine.state.OsEvent
 import com.jarvis.os.engine.modules.ModuleManifest
 import com.jarvis.os.engine.modules.ModuleManifestVerifier
 import com.jarvis.os.engine.modules.ModuleVerificationResult
@@ -16,8 +16,8 @@ class Phase0CoreRuntimeTest {
     fun eventBus_deliversEvents_andStateStore_updatesUnidirectionally() {
         val bus = EventBus()
         val received = ArrayList<String>()
-        bus.subscribe { event: JarvisEvent -> received.add(event.name) }
-        bus.emit(JarvisEvent(name = "NAV_CHANGED", source = "test"))
+        bus.subscribe { event -> received.add(event.topic) }
+        bus.publish(OsEvent(topic = "NAV_CHANGED"))
         assertEquals(listOf("NAV_CHANGED"), received)
 
         val store = StateStore()

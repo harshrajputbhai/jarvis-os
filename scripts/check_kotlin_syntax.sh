@@ -11,8 +11,8 @@ for f in $kotlin_files; do
     echo "WARN: missing expected package header in $f"
     issues=$((issues + 1))
   fi
-  open_braces=$(tr -cd '{' < "$f" | wc -c)
-  close_braces=$(tr -cd '}' < "$f" | wc -c)
+  open_braces=$(sed "s/\"[^\"]*\"//g" "$f" | tr -cd "{" | wc -c)
+  close_braces=$(sed "s/\"[^\"]*\"//g" "$f" | tr -cd "}" | wc -c)
   if [ "$open_braces" -ne "$close_braces" ]; then
     echo "ERROR: unbalanced braces ({=$open_braces, }=$close_braces) in $f"
     issues=$((issues + 1))
