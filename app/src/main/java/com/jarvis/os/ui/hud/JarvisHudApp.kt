@@ -77,8 +77,8 @@ fun JarvisHudApp(
     val habitEngine = remember { HabitTrackerEngine().apply { createHabit("h1", "Systems & Kernel Study") } }
     val budgetEngine = remember { BudgetLedgerEngine().apply { recordEntry("b1", LedgerEntryType.INCOME, "Wallet", 5000.0) } }
     val focusTimer = remember { FocusTimerController() }
-    val studyEngine = remember { KnowledgeStudyEngine().apply { addNote("s1", "C++20 & Kernel", "Zero-copy ring buffers & io_uring architecture") } }
-    val auditChain = remember { AuditChain().apply { append("BOOT", "HUD_INIT", "SUCCESS") } }
+    val studyEngine = remember { KnowledgeStudyEngine().apply { addOrUpdateCard("s1", "C++20 addNote("s1", "C++20 & Kernel", "Zero-copy ring buffers & io_uring architecture") Kernel", "Core I/O", "Zero-copy ring buffers & io_uring architecture") } }
+    val auditChain = remember { AuditChain().apply { append("BOOT", "HUD_INIT_SUCCESS") } }
     val pinCtrl = remember { PinLockController() }
     val brain = remember { JarvisSmartBrain(dailyRepo, habitEngine, budgetEngine) }
 
@@ -93,7 +93,7 @@ fun JarvisHudApp(
         val q = raw.trim()
         if (q.isNotEmpty()) {
             msgs.add(HudChatMessage(System.nanoTime(), true, q, "USER"))
-            auditChain.append("CMD", q.take(32), "EXEC")
+            auditChain.append("CMD", q.take(32))
         }
         val r = brain.respond(ctx, q, stats.batteryPct, stats.isCharging, stats.freeRamMb, stats.totalRamMb)
         msgs.add(HudChatMessage(System.nanoTime() + 1L, false, r.displayText, r.tag))
@@ -204,7 +204,7 @@ private fun AiAndStudyHudTab(studyEngine: KnowledgeStudyEngine) {
     var noteBody by remember { mutableStateOf("") }
     var tick by remember { mutableIntStateOf(0) }
     val models = remember { ModelRegistry.defaultCatalog() }
-    val studyNotes = remember(tick) { studyEngine.search("") }
+    val studyNotes = remember(tick) { studyEngine.dueForReview(50) }
 
     LazyColumn(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
@@ -214,7 +214,7 @@ private fun AiAndStudyHudTab(studyEngine: KnowledgeStudyEngine) {
             Card(colors = CardDefaults.cardColors(containerColor = HudSurface), border = BorderStroke(1.dp, HudCardBorder)) {
                 Column(Modifier.fillMaxWidth().padding(10.dp)) {
                     Text("${m.displayName} (${m.quantization})", color = HudAmber, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                    Text("RAM Required: ${m.minRamMb} MB • Ctx: ${m.contextLength}", color = HudTextMuted, fontSize = 11.sp)
+                    Text("RAM Required: ${m.minRamMb} MB • Ctx: ${m.contextTokens}", color = HudTextMuted, fontSize = 11.sp)
                 }
             }
         }
@@ -227,7 +227,7 @@ private fun AiAndStudyHudTab(studyEngine: KnowledgeStudyEngine) {
             Spacer(Modifier.height(6.dp))
             Button(onClick = {
                 if (topic.isNotBlank() && noteBody.isNotBlank()) {
-                    studyEngine.addNote("st_${System.currentTimeMillis()}", topic.trim(), noteBody.trim())
+                    studyEngine.addOrUpdateCard("st_${System.currentTimeMillis()}", topic.trim(), "Note", noteBody.trim())
                     topic = ""; noteBody = ""; tick++
                 }
             }, colors = ButtonDefaults.buttonColors(containerColor = HudCyan, contentColor = HudBgDeep)) { Text("SAVE STUDY CARD", fontWeight = FontWeight.Bold) }
@@ -236,7 +236,7 @@ private fun AiAndStudyHudTab(studyEngine: KnowledgeStudyEngine) {
             Card(colors = CardDefaults.cardColors(containerColor = HudSurface), border = BorderStroke(1.dp, HudCardBorder)) {
                 Column(Modifier.fillMaxWidth().padding(10.dp)) {
                     Text(sn.topic, color = HudCyan, fontWeight = FontWeight.Bold)
-                    Text(sn.content, color = HudTextPrimary, fontSize = 12.sp)
+                    Text(sn.answer, color = HudTextPrimary, fontSize = 12.sp)
                 }
             }
         }
