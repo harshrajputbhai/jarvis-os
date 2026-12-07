@@ -54,6 +54,7 @@ import com.jarvis.os.services.health.SubsystemHealth
 import com.jarvis.os.services.health.SubsystemState
 import com.jarvis.os.services.health.SystemHealthReport
 import com.jarvis.os.services.security.AuditChain
+import com.jarvis.os.services.storage.PersistentStorageEngine
 import com.jarvis.os.ui.theme.JarvisTokenConfig
 import kotlinx.coroutines.launch
 
@@ -62,16 +63,28 @@ import kotlinx.coroutines.launch
 fun Phase0ShellScreen(
     tokens: JarvisTokenConfig,
     rawAtomsJson: String,
-    currentEnv: EnvironmentType = EnvironmentType.NON_ROOT
+    currentEnv: EnvironmentType = EnvironmentType.NON_ROOT,
+    storageEngine: PersistentStorageEngine? = null,
+    initialStatus: String = "Ready"
 ) {
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val stateStore = remember(currentEnv) {
-        StateStore(OsUiState(environment = currentEnv, accessLevel = 20))
+        StateStore(
+            OsUiState(
+                environment = currentEnv,
+                accessLevel = 20,
+                statusMessage = initialStatus
+            )
+        )
     }
     val auditChain = remember { AuditChain() }
     val guardSnapshot = remember(currentEnv) { DeviceGuardSnapshot(environment = currentEnv) }
-    val dailyRepo = remember { NotesAndTasksRepository() }
+    val dailyRepo = remember(storageEngine) {
+        NotesAndTasksRepository().also { repo ->
+            storageEngine?.restoreDailyState(repo)
+        }
+    }
 
     var uiState by remember { mutableStateOf(stateStore.state()) }
     var accessSlider by remember { mutableFloatStateOf(uiState.accessLevel.toFloat()) }
@@ -213,6 +226,19 @@ fun Phase0ShellScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text("System Health")
+                    }
+                    HorizontalDivider()
+                    Button(
+                        onClick = {
+                            val saved = storageEngine?.saveDailyState(dailyRepo) ?: false
+                            uiState = stateStore.dispatch(
+                                OsAction.SetStatus(if (saved) "Daily state saved to disk" else "No disk storage attached")
+                            )
+                            scope.launch { drawerState.close() }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Save Daily State Now")
                     }
                 }
             }
