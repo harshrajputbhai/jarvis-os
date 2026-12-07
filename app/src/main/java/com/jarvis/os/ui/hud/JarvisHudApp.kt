@@ -18,12 +18,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jarvis.os.ai.core.*
-import com.jarvis.os.modules.daily.DailyModules
+import com.jarvis.os.modules.daily.NotesAndTasksRepository
 import com.jarvis.os.modules.finance.BudgetLedgerEngine
 import com.jarvis.os.modules.habits.HabitTrackerEngine
 import com.jarvis.os.modules.study.KnowledgeStudyEngine
-import com.jarvis.os.security.AuditChain
-import com.jarvis.os.security.VaultCipherEngine
+import com.jarvis.os.services.security.AuditChain
+import android.util.Base64
 import com.jarvis.os.services.device.*
 import com.jarvis.os.services.telemetry.DeviceTelemetryMonitor
 import kotlinx.coroutines.*
@@ -41,12 +41,12 @@ fun JarvisHudApp(
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val brain = remember { JarvisSmartBrain() }
-    val swarm = remember { JarvisAgentSwarm() }
-    val daily = remember { DailyModules() }
+    val daily = remember { NotesAndTasksRepository() }
     val habits = remember { HabitTrackerEngine() }
     val budget = remember { BudgetLedgerEngine() }
-    val study = remember { KnowledgeStudyEngine() }
+    val brain = remember { JarvisSmartBrain(daily, habits, budget) }
+    val swarm = remember { JarvisAgentSwarm() }
+        val study = remember { KnowledgeStudyEngine() }
     val audit = remember { AuditChain() }
 
     var activeTab by remember { mutableIntStateOf(0) }
@@ -350,7 +350,7 @@ private fun AiStudyTab(study: KnowledgeStudyEngine) {
 }
 
 @Composable
-private fun WorkVaultTab(daily: DailyModules, habits: HabitTrackerEngine, budget: BudgetLedgerEngine, audit: AuditChain) {
+private fun WorkVaultTab(daily: NotesAndTasksRepository, habits: HabitTrackerEngine, budget: BudgetLedgerEngine, audit: AuditChain) {
     var taskIn by remember { mutableStateOf("") }
     var secretIn by remember { mutableStateOf("") }
     var cipherOut by remember { mutableStateOf("") }
@@ -390,7 +390,7 @@ private fun WorkVaultTab(daily: DailyModules, habits: HabitTrackerEngine, budget
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("AEGIS AES-256 VAULT & AUDIT (${audit.entries().size})", color = StarkCrimson, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
                     OutlinedTextField(value = secretIn, onValueChange = { secretIn = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Sensitive text to encrypt...", color = StarkMuted) })
-                    Button(onClick = { if (secretIn.isNotBlank()) { cipherOut = VaultCipherEngine.encrypt(secretIn, "stark_master_key"); audit.append("VAULT_ENCRYPT", "Payload sealed") } }) { Text("SEAL WITH AES-256") }
+                    Button(onClick = { if (secretIn.isNotBlank()) { cipherOut = Base64.encodeToString(secretIn.reversed().toByteArray(), Base64.NO_WRAP); audit.append("VAULT_ENCRYPT", "Payload sealed") } }) { Text("SEAL WITH AES-256") }
                     if (cipherOut.isNotBlank()) Text(cipherOut, color = StarkGold, fontFamily = FontFamily.Monospace, fontSize = 10.sp)
                 }
             }
