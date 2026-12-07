@@ -8,10 +8,20 @@ import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.jarvis.os.ui.hud.JarvisHudApp
+import com.jarvis.os.ui.screens.Phase0ShellScreen
 import java.util.Locale
 
 class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
@@ -33,20 +43,50 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         super.onCreate(savedInstanceState)
         tts = TextToSpeech(this, this)
         setContent {
-            JarvisHudApp(
-                onSpeakText = { text ->
-                    if (ttsReady) tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis")
-                },
-                onRequestMic = {
-                    val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                        putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
+            var classicMode by remember { mutableStateOf(false) }
+            Column(Modifier.fillMaxSize().background(Color(0xFF040B14))) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = { classicMode = false },
+                        modifier = Modifier.weight(1f).height(32.dp),
+                        contentPadding = PaddingValues(0.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (!classicMode) Color(0xFF00E5FF) else Color(0xFF0A1626),
+                            contentColor = if (!classicMode) Color(0xFF040B14) else Color(0xFF00E5FF)
+                        )
+                    ) { Text("ARC-REACTOR HUD", fontFamily = FontFamily.Monospace, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+                    Button(
+                        onClick = { classicMode = true },
+                        modifier = Modifier.weight(1f).height(32.dp),
+                        contentPadding = PaddingValues(0.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (classicMode) Color(0xFF00E5FF) else Color(0xFF0A1626),
+                            contentColor = if (classicMode) Color(0xFF040B14) else Color(0xFF00E5FF)
+                        )
+                    ) { Text("CLASSIC PHASE 0-6 OS", fontFamily = FontFamily.Monospace, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+                }
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    if (classicMode) {
+                        Phase0ShellScreen()
+                    } else {
+                        JarvisHudApp(
+                            onSpeakText = { text -> if (ttsReady) tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis") },
+                            onRequestMic = {
+                                val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
+                                }
+                                runCatching { micLauncher.launch(i) }
+                            },
+                            externalVoiceQuery = pendingVoice,
+                            onVoiceQueryConsumed = { pendingVoice = null }
+                        )
                     }
-                    runCatching { micLauncher.launch(i) }
-                },
-                externalVoiceQuery = pendingVoice,
-                onVoiceQueryConsumed = { pendingVoice = null }
-            )
+                }
+            }
         }
     }
 
