@@ -22,10 +22,8 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
-        if: hashFiles('gradlew') != ''
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@3705330062d4785e3d7697410b97e9639e0713aa
 
       - name: Run lint, unit tests, and assemble debug APK
         run: ./gradlew lint test assembleDebug
-        if: hashFiles('gradlew') != ''
