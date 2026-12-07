@@ -1,1 +1,2 @@
 -keep class com.jarvis.os.** { *; }
+-dontwarn com.jarvis.os.**

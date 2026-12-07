@@ -8,48 +8,41 @@ data class OsUiState(
     val accessLevel: Int = 20,
     val offlineMode: Boolean = true,
     val vaultLocked: Boolean = true,
-    val statusMessage: String = "Phase 0 ready"
+    val statusMessage: String = "Ready"
 )
 
 sealed class OsAction {
     data class Navigate(val route: String) : OsAction()
     data class SetAccessLevel(val level: Int) : OsAction()
-    data class SetOfflineMode(val enabled: Boolean) : OsAction()
     data class SetVaultLocked(val locked: Boolean) : OsAction()
-    data class SetEnvironment(val env: EnvironmentType) : OsAction()
     data class SetStatus(val message: String) : OsAction()
 }
 
-class StateStore(initial: OsUiState = OsUiState()) {
-    private var current: OsUiState = initial
+class StateStore(
+    initialState: OsUiState = OsUiState(),
+    private val eventBus: EventBus = EventBus()
+) {
+    private var current: OsUiState = initialState
 
     fun state(): OsUiState = current
 
     fun dispatch(action: OsAction): OsUiState {
         current = when (action) {
-            is OsAction.Navigate -> current.copy(
-                activeRoute = action.route.trim().ifEmpty { "home" },
-                statusMessage = "Route -> ${action.route.trim().ifEmpty { "home" }}"
-            )
-            is OsAction.SetAccessLevel -> current.copy(
-                accessLevel = action.level.coerceIn(0, 100),
-                statusMessage = "Access level -> ${action.level.coerceIn(0, 100)}%"
-            )
-            is OsAction.SetOfflineMode -> current.copy(
-                offlineMode = action.enabled,
-                statusMessage = "Offline mode -> ${action.enabled}"
-            )
-            is OsAction.SetVaultLocked -> current.copy(
-                vaultLocked = action.locked,
-                statusMessage = if (action.locked) "Vault locked" else "Vault unlocked"
-            )
-            is OsAction.SetEnvironment -> current.copy(
-                environment = action.env,
-                statusMessage = "Environment -> ${action.env.name}"
-            )
-            is OsAction.SetStatus -> current.copy(
-                statusMessage = action.message
-            )
+            is OsAction.Navigate -> {
+                val r = action.route.trim().ifEmpty { "home" }
+                eventBus.publish(OsEvent("NAVIGATE", mapOf("route" to r)))
+                current.copy(activeRoute = r)
+            }
+            is OsAction.SetAccessLevel -> {
+                val lvl = action.level.coerceIn(0, 100)
+                eventBus.publish(OsEvent("ACCESS_LEVEL", mapOf("level" to lvl.toString())))
+                current.copy(accessLevel = lvl)
+            }
+            is OsAction.SetVaultLocked -> {
+                eventBus.publish(OsEvent("VAULT_LOCK", mapOf("locked" to action.locked.toString())))
+                current.copy(vaultLocked = action.locked)
+            }
+            is OsAction.SetStatus -> current.copy(statusMessage = action.message)
         }
         return current
     }

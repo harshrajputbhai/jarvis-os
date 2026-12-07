@@ -1,50 +1,42 @@
 package com.jarvis.os.engine.actions
 
-enum class RiskTier(val minRequiredLevel: Int) {
-    LOW(0),
-    MEDIUM(31),
-    HIGH(61),
-    MAX(86)
+enum class ActionRiskTier {
+    LOW,
+    MEDIUM,
+    HIGH,
+    MAX
 }
 
 enum class ActionOrigin {
     USER,
-    RULE,
     AI,
-    MODULE,
-    PC,
-    AUTOMATION
+    AUTOMATION,
+    BRIDGE
 }
 
 data class TypedAction(
     val actionId: String,
-    val schemaVersion: Int = 1,
     val requestId: String,
-    val params: Map<String, String> = emptyMap(),
-    val riskTier: RiskTier = RiskTier.LOW,
-    val requiredCapabilities: Set<String> = emptySet(),
+    val riskTier: ActionRiskTier = ActionRiskTier.LOW,
+    val requiredCapability: String? = null,
+    val minAccessLevel: Int = 0,
     val origin: ActionOrigin = ActionOrigin.USER,
     val dryRun: Boolean = false
 )
 
 sealed class ActionExecutionResult {
-    data class Allowed(
-        val requestId: String,
-        val actionId: String,
-        val message: String,
-        val dryRun: Boolean = false
-    ) : ActionExecutionResult()
-
-    data class Denied(
-        val requestId: String,
-        val actionId: String,
-        val reasonCode: String,
-        val message: String
-    ) : ActionExecutionResult()
+    data class Allowed(val actionId: String, val message: String, val dryRun: Boolean) : ActionExecutionResult()
+    data class Denied(val actionId: String, val reasonCode: String, val message: String) : ActionExecutionResult()
 }
 
 object ActionEngine {
-    private val allowedActionPrefixes = setOf("navigate:", "module.", "sys.")
+    private val allowedActions = setOf(
+        "navigate:home",
+        "navigate:ai",
+        "navigate:daily",
+        "navigate:modules",
+        "navigate:health"
+    )
 
     fun parseActionString(
         rawAction: String,
@@ -52,19 +44,19 @@ object ActionEngine {
         origin: ActionOrigin = ActionOrigin.USER,
         dryRun: Boolean = false
     ): TypedAction? {
-        val trimmed = rawAction.trim()
-        if (trimmed.isEmpty() || trimmed.length > 160) return null
-        if (allowedActionPrefixes.none { trimmed.startsWith(it) }) return null
-
-        val tier = when {
-            trimmed.startsWith("sys.") -> RiskTier.MEDIUM
-            trimmed.startsWith("module.") -> RiskTier.LOW
-            else -> RiskTier.LOW
+        val cleaned = rawAction.trim()
+        if (cleaned !in allowedActions) return null
+        val minLvl = when (cleaned) {
+            "navigate:health" -> 20
+            "navigate:daily", "navigate:modules" -> 10
+            else -> 0
         }
+        val risk = if (origin == ActionOrigin.AI && !dryRun) ActionRiskTier.MEDIUM else ActionRiskTier.LOW
         return TypedAction(
-            actionId = trimmed,
+            actionId = cleaned,
             requestId = requestId,
-            riskTier = tier,
+            riskTier = risk,
+            minAccessLevel = minLvl,
             origin = origin,
             dryRun = dryRun
         )
@@ -74,62 +66,40 @@ object ActionEngine {
         action: TypedAction,
         availableCapabilities: Set<String>,
         accessLevel: Int,
-        confirmedHighRisk: Boolean = false
+        highRiskConfirmed: Boolean = false
     ): ActionExecutionResult {
-        if (action.schemaVersion != 1) {
+        if (action.actionId !in allowedActions) {
             return ActionExecutionResult.Denied(
-                requestId = action.requestId,
-                actionId = action.actionId,
-                reasonCode = "ACTION_UNSUPPORTED_VERSION",
-                message = "Unsupported action schema version ${action.schemaVersion}."
+                action.actionId,
+                "ACTION_NOT_ALLOWLISTED",
+                "Action '${action.actionId}' is not permitted."
             )
         }
-
-        if (allowedActionPrefixes.none { action.actionId.startsWith(it) }) {
+        if (action.requiredCapability != null && action.requiredCapability !in availableCapabilities) {
             return ActionExecutionResult.Denied(
-                requestId = action.requestId,
-                actionId = action.actionId,
-                reasonCode = "ACTION_NOT_REGISTERED",
-                message = "Action '${action.actionId}' is not in registered Phase 0 allowlist."
+                action.actionId,
+                "CAPABILITY_MISSING",
+                "Missing capability '${action.requiredCapability}'."
             )
         }
-
-        val missingCaps = action.requiredCapabilities.filterNot { it in availableCapabilities }
-        if (missingCaps.isNotEmpty()) {
+        if (accessLevel < action.minAccessLevel) {
             return ActionExecutionResult.Denied(
-                requestId = action.requestId,
-                actionId = action.actionId,
-                reasonCode = "LOCKED_CAPABILITY",
-                message = "Missing required capabilities: ${missingCaps.joinToString(", ")}."
+                action.actionId,
+                "ACCESS_LEVEL_LOW",
+                "Access level $accessLevel < required ${action.minAccessLevel}."
             )
         }
-
-        if (accessLevel < action.riskTier.minRequiredLevel) {
+        if ((action.riskTier == ActionRiskTier.HIGH || action.riskTier == ActionRiskTier.MAX) && !highRiskConfirmed) {
             return ActionExecutionResult.Denied(
-                requestId = action.requestId,
-                actionId = action.actionId,
-                reasonCode = "LOCKED_ACCESS_LEVEL",
-                message = "Requires access level >= ${action.riskTier.minRequiredLevel} (current: $accessLevel)."
+                action.actionId,
+                "HIGH_RISK_UNCONFIRMED",
+                "Confirmation required for ${action.riskTier} action."
             )
         }
-
-        if ((action.riskTier == RiskTier.HIGH || action.riskTier == RiskTier.MAX) && !confirmedHighRisk) {
-            return ActionExecutionResult.Denied(
-                requestId = action.requestId,
-                actionId = action.actionId,
-                reasonCode = "APPROVAL_REQUIRED",
-                message = "Explicit confirmation required for ${action.riskTier.name} risk action."
-            )
-        }
-
+        val prefix = if (action.dryRun) "[DRY-RUN] " else ""
         return ActionExecutionResult.Allowed(
-            requestId = action.requestId,
             actionId = action.actionId,
-            message = if (action.dryRun) {
-                "Dry-run passed for '${action.actionId}'."
-            } else {
-                "Executed '${action.actionId}'."
-            },
+            message = "${prefix}Executed ${action.actionId} (req=${action.requestId})",
             dryRun = action.dryRun
         )
     }
