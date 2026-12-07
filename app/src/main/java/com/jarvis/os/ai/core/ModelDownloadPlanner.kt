@@ -9,6 +9,19 @@ data class DownloadChunkPlan(
 ) {
     fun remainingBytes(): Long = (totalBytes - alreadyDownloadedBytes).coerceAtLeast(0L)
 
+    fun totalChunks(): Int {
+        if (totalBytes <= 0L) return 0
+        val step = chunkSizeBytes.coerceAtLeast(1024L)
+        return ((totalBytes + step - 1L) / step).toInt()
+    }
+
+    fun nextChunkRange(): LongRange? {
+        if (isComplete() || totalBytes <= 0L) return null
+        val start = alreadyDownloadedBytes.coerceAtLeast(0L)
+        val end = (start + chunkSizeBytes.coerceAtLeast(1024L) - 1L).coerceAtMost(totalBytes - 1L)
+        return start..end
+    }
+
     fun progressPercent(): Int {
         if (totalBytes <= 0L) return 0
         return ((alreadyDownloadedBytes.coerceIn(0L, totalBytes) * 100L) / totalBytes)

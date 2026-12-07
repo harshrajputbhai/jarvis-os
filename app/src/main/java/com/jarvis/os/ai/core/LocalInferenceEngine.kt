@@ -30,9 +30,9 @@ class SafeLocalInferenceStub : LocalInferenceEngine {
     override fun generate(prompt: SanitizedAiPrompt): InferenceOutput {
         val model = loadedModel
         val reply = if (model == null) {
-            "[Offline Guard] No local model loaded yet. Load Qwen2.5-0.5B-Instruct Q4 to run local inference."
+            "[Offline Guard] No local model loaded yet. Load a local GGUF model to run offline inference."
         } else {
-            "[${model.displayName} | threads=$activeThreads] Ready for offline response on: ${prompt.cleanPrompt.take(120)}"
+            "[${model.displayName} | threads=$activeThreads] Ready for offline response on: ${prompt.cleanPrompt.take(160)}"
         }
         val genTokens = (reply.length / 4).coerceAtLeast(1).coerceAtMost(prompt.boundedTokens)
         return InferenceOutput(

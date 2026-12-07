@@ -20,20 +20,29 @@ class AiOrchestrator(
 ) {
     private var activeModel: LocalModelSpec? = null
 
-    fun loadDefaultModel(guard: DeviceGuardSnapshot = DeviceGuardSnapshot()): ModelLoadDecision {
-        val spec = ModelRegistry.defaultCatalog().first()
+    fun loadModelById(
+        modelId: String,
+        guard: DeviceGuardSnapshot = DeviceGuardSnapshot()
+    ): ModelLoadDecision {
+        val spec = ModelRegistry.findById(modelId) ?: ModelRegistry.defaultCatalog().first()
         val decision = ModelRegistry.evaluateLoad(spec, installedPayloadSample = null, guard = guard)
         if (decision is ModelLoadDecision.ReadyToLoad) {
             val loaded = engine.loadModel(decision.model, decision.threads)
             if (loaded) {
                 activeModel = decision.model
-                auditChain.append("AI_MODEL_LOADED", "model=${decision.model.modelId} threads=${decision.threads}")
+                auditChain.append(
+                    "AI_MODEL_LOADED",
+                    "model=${decision.model.modelId} threads=${decision.threads} ctx=${decision.contextTokens}"
+                )
             }
         } else if (decision is ModelLoadDecision.Blocked) {
             auditChain.append("AI_MODEL_BLOCKED", "code=${decision.reasonCode}")
         }
         return decision
     }
+
+    fun loadDefaultModel(guard: DeviceGuardSnapshot = DeviceGuardSnapshot()): ModelLoadDecision =
+        loadModelById(ModelRegistry.defaultCatalog().first().modelId, guard)
 
     fun unloadModel() {
         engine.unloadModel()
@@ -74,12 +83,18 @@ class AiOrchestrator(
 
     fun history(): List<ChatTurn> = session.turns()
 
+    fun clearSession() {
+        session.clear()
+        auditChain.append("AI_SESSION_CLEARED", "session=${session.sessionId}")
+    }
+
     fun auditValid(): Boolean = auditChain.verifyChain()
 
     private fun detectSafeActionIntent(cleanPrompt: String): TypedAction? {
         val lower = cleanPrompt.lowercase()
         val rawAction = when {
             "open health" in lower || "system health" in lower -> "navigate:health"
+            "open ai" in lower || "ai console" in lower -> "navigate:ai"
             "go home" in lower || "open home" in lower -> "navigate:home"
             else -> null
         } ?: return null
