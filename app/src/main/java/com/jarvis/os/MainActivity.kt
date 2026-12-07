@@ -19,7 +19,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var ttsReady = false
     private var pendingVoice by mutableStateOf<String?>(null)
 
-    private val micLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+    private val micLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { res ->
         if (res.resultCode == Activity.RESULT_OK) {
             res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let {
                 if (it.isNotBlank()) pendingVoice = it
@@ -32,7 +34,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         tts = TextToSpeech(this, this)
         setContent {
             JarvisHudApp(
-                onSpeakText = { if (ttsReady) tts?.speak(it, TextToSpeech.QUEUE_FLUSH, null, "jarvis") },
+                onSpeakText = { text ->
+                    if (ttsReady) tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis")
+                },
                 onRequestMic = {
                     val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                         putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)

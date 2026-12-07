@@ -190,7 +190,7 @@ fun JarvisHudApp(
                             Card(colors = CardDefaults.cardColors(containerColor = HudSurface), border = BorderStroke(1.dp, HudCardBorder)) {
                                 Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Text(if (t.completed) "[DONE] ${t.title}" else "[OPEN] ${t.title}", color = HudTextPrimary, modifier = Modifier.weight(1f))
-                                    if (!t.completed) Button(onClick = { dailyRepo.completeTask(t.id); tick++ }) { Text("DONE", fontSize = 10.sp) }
+                                    if (!t.completed) Button(onClick = { dailyRepo.toggleTask(t.id); tick++ }) { Text("DONE", fontSize = 10.sp) }
                                 }
                             }
                         }

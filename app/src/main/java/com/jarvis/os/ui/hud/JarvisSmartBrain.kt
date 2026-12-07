@@ -51,7 +51,7 @@ class JarvisSmartBrain(
         if (lower in listOf("hi", "hello", "hlo", "hey", "hlo jarvis", "hello jarvis", "jarvis")) {
             return BrainReply(
                 spokenText = "Online and ready, Sir. All local subsystems are operational.",
-                displayText = "Online and ready, Sir. Battery is at $batteryPct\% with${freeRamMb}MB free RAM. How can I assist?",
+                displayText = "Online and ready, Sir. Battery is at $batteryPct% with${freeRamMb}MB free RAM. How can I assist?",
                 tag = "CORE"
             )
         }
@@ -79,7 +79,7 @@ class JarvisSmartBrain(
             val notesCount = dailyRepo.searchNotes("").size
             return BrainReply(
                 spokenText = "Systems nominal. Battery at $batteryPct percent, $freeRamMb megabytes RAM available, and$openTasks pending tasks.",
-                displayText = "Battery: $batteryPct\% (${if (isCharging) "Charging" else "Discharging"})\n" +
+                displayText = "Battery: $batteryPct% (${if (isCharging) "Charging" else "Discharging"})\n" +
                     "Memory: ${freeRamMb}MB free / ${totalRamMb}MB total\n" +
                     "Thermal: ${telemetry.derivedThermalState.name}\n" +
                     "Workspace: $notesCount notes, $openTasks open tasks",
