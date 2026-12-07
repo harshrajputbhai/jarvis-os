@@ -81,4 +81,22 @@ class PersistentStorageEngine(private val baseDir: File) {
             false
         }
     }
+    fun writeString(key: String, value: String): Boolean {
+        return try {
+            if (!baseDir.exists()) baseDir.mkdirs()
+            File(baseDir, "$key.txt").writeText(value, Charsets.UTF_8)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun readString(key: String): String? {
+        return try {
+            val f = File(baseDir, "$key.txt")
+            if (f.exists()) f.readText(Charsets.UTF_8) else null
+        } catch (_: Exception) {
+            null
+        }
+    }
 }

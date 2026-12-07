@@ -32,7 +32,7 @@ object AuditSummaryReporter {
         return AuditSummaryReport(
             totalEntries = list.size,
             chainValid = chain.verifyChain(),
-            latestEvent = latest?.event ?: "NONE"
+            latestEvent = latest?.eventType ?: "NONE"
         )
     }
 }

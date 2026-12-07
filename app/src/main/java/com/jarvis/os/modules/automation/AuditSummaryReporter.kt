@@ -15,13 +15,13 @@ object AuditSummaryReporter {
         val entries = auditChain.snapshot()
         val counts = LinkedHashMap<String, Int>()
         for (entry in entries) {
-            counts[entry.event] = (counts[entry.event] ?: 0) + 1
+            counts[entry.eventType] = (counts[entry.eventType] ?: 0) + 1
         }
         val latest = entries.lastOrNull()
         val preview = if (latest == null) {
             "No audit events recorded."
         } else {
-            SecretRedactor.redact("${latest.event}: ${latest.redactedDetail}")
+            SecretRedactor.redact("${latest.eventType}: ${latest.redactedDetail}")
         }
         return AuditSummaryReport(
             chainValid = auditChain.verifyChain(),
