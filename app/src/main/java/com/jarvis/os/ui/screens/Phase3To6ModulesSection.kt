@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -21,14 +20,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.jarvis.os.engine.actions.ActionRiskTier
 import com.jarvis.os.modules.automation.AutomationRule
-import com.jarvis.os.modules.automation.AutomationRuleEngine
-import com.jarvis.os.modules.bridge.BridgeCommandGuard
 import com.jarvis.os.modules.bridge.BridgeDecision
-import com.jarvis.os.modules.bridge.BridgeMessage
-import com.jarvis.os.modules.study.KnowledgeStudyEngine
-import com.jarvis.os.modules.voice.VoiceCommandRouter
+import com.jarvis.os.services.orchestration.AppServicesCoordinator
 import com.jarvis.os.ui.theme.JarvisTokenConfig
 
 @Composable
@@ -37,184 +31,154 @@ fun Phase3To6ModulesSection(
     accessLevel: Int,
     onNavigateRoute: (String) -> Unit = {}
 ) {
-    val studyEngine = remember {
-        KnowledgeStudyEngine().apply {
-            addOrUpdateCard(
-                id = "c_arch_1",
-                topic = "JARVIS Architecture",
-                prompt = "What enforces action safety before execution?",
-                answer = "ActionEngine allowlist, capability registry, access level, and risk confirmation."
-            )
-        }
-    }
-    val autoEngine = remember {
-        AutomationRuleEngine().apply {
-            registerRule(
+    val coordinator = remember {
+        AppServicesCoordinator().apply {
+            seedDefaultStudyCards()
+            registerAutomationRule(
                 AutomationRule(
-                    ruleId = "auto_health_check",
-                    name = "System Health Check",
-                    triggerEvent = "MANUAL_DIAG",
-                    conditionExpr = "expr:access.level>=20",
+                    ruleId = "rule_health_check",
+                    name = "Health Trigger Rule",
+                    triggerEvent = "SYSTEM_CHECK",
+                    conditionExpr = "expr:access.level>=10",
                     targetAction = "navigate:health",
-                    enabled = true,
                     dryRunOnly = true
                 )
             )
         }
     }
 
+    var voiceTranscript by remember { mutableStateOf("open health screen") }
+    var voiceSummary by remember { mutableStateOf("Voice router ready") }
+    var bridgeCmd by remember { mutableStateOf("status") }
+    var bridgeSummary by remember { mutableStateOf("Bridge guard ready") }
     var studyTick by remember { mutableIntStateOf(0) }
-    var voiceInput by remember { mutableStateOf("open health screen") }
-    var voiceResult by remember { mutableStateOf("Ready to route voice/text command") }
-    var bridgeCmd by remember { mutableStateOf("sync_notes") }
-    var bridgeStatus by remember { mutableStateOf("Bridge status: idle") }
-    var autoStatus by remember { mutableStateOf("Automation rules loaded: ${autoEngine.listRules().size}") }
+    var autoSummary by remember { mutableStateOf("Automation ready (dry-run)") }
 
     val cardContainer = tokens.surface.copy(alpha = 0.94f)
     val cardBorder = BorderStroke(1.dp, tokens.primary.copy(alpha = 0.25f))
-    val dueCards = remember(studyTick) { studyEngine.dueForReview(limit = 3) }
+    val dueCards = remember(studyTick) { coordinator.dueStudyCards(limit = 3) }
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Card(
-            colors = CardDefaults.cardColors(containerColor = cardContainer),
-            border = cardBorder
+    Card(
+        colors = CardDefaults.cardColors(containerColor = cardContainer),
+        border = cardBorder
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = "PHASE 3 • KNOWLEDGE & STUDY CARDS",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = tokens.primary
-                )
-                dueCards.forEach { card ->
+            Text(
+                text = "PHASES 3–6 • STUDY, VOICE, BRIDGE & AUTOMATION",
+                style = MaterialTheme.typography.titleMedium,
+                color = tokens.primary
+            )
+
+            Text(
+                text = "Study Cards Due: ${dueCards.size}",
+                style = MaterialTheme.typography.bodySmall,
+                color = tokens.text
+            )
+            dueCards.forEach { card ->
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        text = "[${card.topic}] Q: ${card.prompt} (Mastery: ${card.masteryScore}%)",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = tokens.text
-                    )
-                    Text(
-                        text = "A: ${card.answer}",
+                        text = "[${card.topic}] ${card.prompt} (Mastery ${card.masteryScore}%)",
                         style = MaterialTheme.typography.bodySmall,
                         color = tokens.accent
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
                             onClick = {
-                                studyEngine.recordRecallResult(card.id, recalledCorrectly = true)
+                                coordinator.studyEngine.recordRecallResult(card.id, true)
                                 studyTick++
                             }
                         ) {
-                            Text("Recalled (+25%)")
+                            Text("Recalled")
                         }
                         Button(
                             onClick = {
-                                studyEngine.recordRecallResult(card.id, recalledCorrectly = false)
+                                coordinator.studyEngine.recordRecallResult(card.id, false)
                                 studyTick++
                             }
                         ) {
-                            Text("Review Again")
+                            Text("Missed")
                         }
                     }
                 }
             }
-        }
 
-        Card(
-            colors = CardDefaults.cardColors(containerColor = cardContainer),
-            border = cardBorder
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+            OutlinedTextField(
+                value = voiceTranscript,
+                onValueChange = { voiceTranscript = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Voice command transcript") },
+                singleLine = true
+            )
+            Button(
+                onClick = {
+                    val routed = coordinator.routeVoice(voiceTranscript)
+                    voiceSummary = "Intent=${routed.intentName} (conf=${routed.confidence}) -> ${routed.action?.actionId ?: "none"}"
+                    val actId = routed.action?.actionId
+                    if (actId != null && actId.startsWith("navigate:")) {
+                        onNavigateRoute(actId.removePrefix("navigate:"))
+                    }
+                }
             ) {
-                Text(
-                    text = "PHASE 4–6 • VOICE ROUTER, PC BRIDGE & AUTOMATION",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = tokens.primary
-                )
-                OutlinedTextField(
-                    value = voiceInput,
-                    onValueChange = { voiceInput = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Voice / Command Transcript") },
-                    singleLine = true
-                )
-                Button(
-                    onClick = {
-                        val routed = VoiceCommandRouter.route(voiceInput)
-                        voiceResult = "Intent: ${routed.intentName} (conf=${routed.confidence})"
-                        val act = routed.action?.actionId
-                        if (act != null && act.startsWith("navigate:")) {
-                            onNavigateRoute(act.removePrefix("navigate:"))
-                        }
-                    }
-                ) {
-                    Text("Route Command")
-                }
-                Text(
-                    text = voiceResult,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = tokens.accent
-                )
-
-                HorizontalDivider()
-
-                OutlinedTextField(
-                    value = bridgeCmd,
-                    onValueChange = { bridgeCmd = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("PC Bridge Command (paired=true)") },
-                    singleLine = true
-                )
-                Button(
-                    onClick = {
-                        val decision = BridgeCommandGuard.evaluate(
-                            BridgeMessage(
-                                deviceId = "desktop_primary",
-                                command = bridgeCmd,
-                                riskTier = ActionRiskTier.LOW,
-                                pairedTrusted = true
-                            )
-                        )
-                        bridgeStatus = when (decision) {
-                            is BridgeDecision.Approved -> "Approved for ${decision.targetDeviceId}: ${decision.sanitizedCommand}"
-                            is BridgeDecision.Blocked -> "Blocked [${decision.code}]: ${decision.reason}"
-                        }
-                    }
-                ) {
-                    Text("Test Bridge Guard")
-                }
-                Text(
-                    text = bridgeStatus,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = tokens.text
-                )
-
-                HorizontalDivider()
-
-                Button(
-                    onClick = {
-                        val outcomes = autoEngine.evaluateTrigger(
-                            eventName = "MANUAL_DIAG",
-                            accessLevel = accessLevel
-                        )
-                        autoStatus = outcomes.joinToString("; ") { it.toString() }
-                    }
-                ) {
-                    Text("Run Automation Trigger (MANUAL_DIAG)")
-                }
-                Text(
-                    text = autoStatus,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = tokens.accent
-                )
+                Text("Route Voice")
             }
+            Text(
+                text = voiceSummary,
+                style = MaterialTheme.typography.bodySmall,
+                color = tokens.text
+            )
+
+            OutlinedTextField(
+                value = bridgeCmd,
+                onValueChange = { bridgeCmd = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Bridge command (ping/status/sync_notes/list_tasks)") },
+                singleLine = true
+            )
+            Button(
+                onClick = {
+                    val decision = coordinator.dispatchBridge(
+                        deviceId = "local_peer_1",
+                        command = bridgeCmd,
+                        pairedTrusted = true
+                    )
+                    bridgeSummary = when (decision) {
+                        is BridgeDecision.Approved ->
+                            "Approved [${decision.targetDeviceId}]: ${decision.sanitizedCommand}"
+                        is BridgeDecision.Blocked ->
+                            "Blocked [${decision.code}]: ${decision.reason}"
+                    }
+                }
+            ) {
+                Text("Send Bridge Cmd")
+            }
+            Text(
+                text = bridgeSummary,
+                style = MaterialTheme.typography.bodySmall,
+                color = tokens.text
+            )
+
+            Button(
+                onClick = {
+                    val runs = coordinator.triggerAutomation("SYSTEM_CHECK", accessLevel = accessLevel)
+                    autoSummary = if (runs.isEmpty()) {
+                        "No matching rules for SYSTEM_CHECK"
+                    } else {
+                        runs.joinToString("; ") { "${it.ruleId}: matched=${it.conditionMatched}, res=${it.executionResult}" }
+                    }
+                }
+            ) {
+                Text("Run Automation Trigger")
+            }
+            Text(
+                text = autoSummary,
+                style = MaterialTheme.typography.bodySmall,
+                color = tokens.accent
+            )
         }
     }
 }
