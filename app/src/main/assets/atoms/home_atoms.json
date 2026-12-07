@@ -3,42 +3,37 @@
   "screen": "home",
   "atoms": [
     {
-      "id": "home.header.title",
-      "type": "text",
+      "id": "home.ai.button",
+      "type": "button",
       "order": 1,
       "visible": "expr:true",
       "enabled": "expr:true",
-      "props": { "text": "JARVIS OS", "role": "title" },
-      "style": { "color": "token:primary", "radius": "token:radius.md" },
-      "action": null,
-      "lock": { "requires": [], "level": 0 },
-      "meta": { "module": "core.shell", "version": 1 }
+      "props": {
+        "label": "Open AI Console"
+      },
+      "action": "navigate:ai"
     },
     {
-      "id": "home.drawer.quick_actions.home",
+      "id": "home.daily.button",
       "type": "button",
-      "parent": "home.drawer.quick_actions",
       "order": 2,
       "visible": "expr:true",
-      "enabled": "expr:true",
-      "props": { "label": "Home", "icon": "home" },
-      "style": { "bg": "token:surface", "radius": "token:radius.lg" },
-      "action": "navigate:home",
-      "lock": { "requires": [], "level": 0 },
-      "meta": { "module": "core.home", "version": 1 }
+      "enabled": "expr:access.level>=10",
+      "props": {
+        "label": "Open Daily Workspace"
+      },
+      "action": "navigate:daily"
     },
     {
-      "id": "home.drawer.quick_actions.health",
+      "id": "home.health.button",
       "type": "button",
-      "parent": "home.drawer.quick_actions",
       "order": 3,
       "visible": "expr:true",
-      "enabled": "expr:true",
-      "props": { "label": "System Health", "icon": "health" },
-      "style": { "bg": "token:surface", "radius": "token:radius.lg" },
-      "action": "navigate:health",
-      "lock": { "requires": [], "level": 0 },
-      "meta": { "module": "core.health", "version": 1 }
+      "enabled": "expr:access.level>=20",
+      "props": {
+        "label": "Inspect System Health"
+      },
+      "action": "navigate:health"
     }
   ]
 }

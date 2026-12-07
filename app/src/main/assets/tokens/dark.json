@@ -1,30 +1,8 @@
 {
-  "id": "theme.dark",
-  "mode": "dark",
-  "color": {
-    "primary": "#4EA8DE",
-    "surface": "#0E131A",
-    "accent": "#64DFDF",
-    "danger": "#FF5964",
-    "success": "#38B000",
-    "text": "#F1F5F9"
-  },
-  "space": {
-    "xs": 4,
-    "sm": 8,
-    "md": 12,
-    "lg": 16,
-    "xl": 24,
-    "xxl": 32
-  },
-  "radius": {
-    "sm": 8,
-    "md": 12,
-    "lg": 16,
-    "xl": 24,
-    "pill": 999
-  },
-  "blur": {
-    "glass": 24
-  }
+  "id": "dark",
+  "primary": "#00E5FF",
+  "accent": "#64FFDA",
+  "surface": "#0E141B",
+  "text": "#E6F1FF",
+  "danger": "#FF5252"
 }
