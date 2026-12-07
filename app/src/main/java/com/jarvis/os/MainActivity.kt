@@ -21,7 +21,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jarvis.os.ui.hud.JarvisHudApp
+import com.jarvis.os.services.storage.PersistentStorageEngine
 import com.jarvis.os.ui.screens.Phase0ShellScreen
+import com.jarvis.os.ui.theme.JarvisTokenConfig
+import java.io.File
 import java.util.Locale
 
 class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
@@ -70,7 +73,13 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     if (classicMode) {
-                        Phase0ShellScreen()
+                        val rawAtoms = remember { runCatching { assets.open("atoms/home_atoms.json").bufferedReader().use { it.readText() } }.getOrDefault("[]") }
+                        val storage = remember { PersistentStorageEngine(File(filesDir, "jarvis_state.json")) }
+                        Phase0ShellScreen(
+                            tokens = JarvisTokenConfig(),
+                            rawAtomsJson = rawAtoms,
+                            storageEngine = storage
+                        )
                     } else {
                         JarvisHudApp(
                             onSpeakText = { text -> if (ttsReady) tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis") },
