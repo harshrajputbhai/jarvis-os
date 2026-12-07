@@ -1,11 +1,15 @@
-# JARVIS OS
+# JARVIS OS (Android Mini-OS — MASTER BLUEPRINT v1.7)
 
-Android-first personal AI and modular OS layer built phase-by-phase according to `JARVIS OS — MASTER BLUEPRINT v1.7`.
+Offline-first Android Mini-OS architecture built with **Kotlin**, **Jetpack Compose**, and **Material3**.
 
-## Architecture Coverage (Phases 0–6 Base)
-- **Phase 0 (Foundation):** Design tokens (`dark.json`, `amoled.json`), `JarvisTheme`, `Phase0ShellScreen`, Atom parser/safe DSL/tree evaluator/override store/inspector, `ActionEngine`, `CapabilityRegistry` (`LockState`), `SecretRedactor`, `AuditChain`, `SystemHealthReport`, `FeatureFlagStore`, `PinLockController`, `EventBus`, `StateStore`, `ModuleManifestVerifier`, `ErrorRegistry`, `LocalAppConfig` + `BackupVerifier`, and `RuntimeGuard`.
-- **Phase 1 (AI Core):** `ModelRegistry`, `ModelDownloadPlanner`, `AiRuntimeGuard`, `AiSessionManager`, `LocalInferenceEngine` (`SafeLocalInferenceStub`), `AiOrchestrator`, and `Phase1AiConsoleSection`.
-- **Phase 2 (Daily Modules):** `NotesAndTasksRepository`, `SafeCalculator`, and `FocusTimerController`.
-- **Phase 3 & 4 (Study & Voice):** `KnowledgeStudyEngine` and `VoiceCommandRouter`.
-- **Phase 5 (PC Bridge):** `BridgeCommandGuard`.
-- **Phase 6 (Automation):** `AutomationRuleEngine`.
+## Repository Structure
+
+- **App & Build:** settings.gradle.kts, build.gradle.kts, app/build.gradle.kts, gradlew, app/proguard-rules.pro, app/src/main/AndroidManifest.xml
+- **UI & Theme:** MainActivity.kt, Phase0ShellScreen.kt, Phase1AiConsoleSection.kt, Phase2DailyWorkspaceSection.kt, Phase3To6ModulesSection.kt, JarvisTheme.kt, and JSON assets under app/src/main/assets/
+- **Core & Services:** State store, event bus, allowlisted action engine, capability registry, atom parser/evaluator/inspector, secret redactor, hash-chained audit log, vault policy guard, PIN lock, feature flags, config & backup verifier, boot integrity verifier, diagnostics snapshot engine, and atomic JSON PersistentStorageEngine
+- **AI & Modules:** ModelRegistry, ModelDownloadPlanner, ModelDownloadService, AiRuntimeGuard, AiSessionManager, LocalInferenceEngine / SafeLocalInferenceStub / LocalInferenceBridge, AiOrchestrator, NotesAndTasksRepository, SafeCalculator, FocusTimerController, KnowledgeStudyEngine, VoiceCommandRouter, BridgeCommandGuard, AutomationRuleEngine, and AppServicesCoordinator
+- **Scripts & CI:** scripts/verify_repo_layout.sh, scripts/validate_assets.sh, scripts/check_kotlin_syntax.sh, scripts/generate_repo_index.sh, scripts/export_repo_bundle.sh, scripts/run_all_checks.sh, and .github/workflows/android-ci.yml
+
+## Local Checks & Bundle Export
+
+Run: `sh scripts/run_all_checks.sh`
