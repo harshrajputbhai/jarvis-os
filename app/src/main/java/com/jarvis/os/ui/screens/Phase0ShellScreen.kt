@@ -31,6 +31,7 @@ import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -45,6 +46,8 @@ import com.jarvis.os.engine.atoms.AtomTreeEvaluator
 import com.jarvis.os.engine.state.OsAction
 import com.jarvis.os.engine.state.OsUiState
 import com.jarvis.os.engine.state.StateStore
+import com.jarvis.os.modules.daily.NotesAndTasksRepository
+import com.jarvis.os.services.diagnostics.DiagnosticsSnapshotEngine
 import com.jarvis.os.services.env.DeviceGuardSnapshot
 import com.jarvis.os.services.env.EnvironmentType
 import com.jarvis.os.services.health.SubsystemHealth
@@ -68,9 +71,11 @@ fun Phase0ShellScreen(
     }
     val auditChain = remember { AuditChain() }
     val guardSnapshot = remember(currentEnv) { DeviceGuardSnapshot(environment = currentEnv) }
+    val dailyRepo = remember { NotesAndTasksRepository() }
 
     var uiState by remember { mutableStateOf(stateStore.state()) }
     var accessSlider by remember { mutableFloatStateOf(uiState.accessLevel.toFloat()) }
+    var auditRevision by remember { mutableIntStateOf(0) }
 
     val cardContainer = tokens.surface.copy(alpha = 0.94f)
     val cardBorder = BorderStroke(1.dp, tokens.primary.copy(alpha = 0.25f))
@@ -88,7 +93,7 @@ fun Phase0ShellScreen(
         }
     }
 
-    val healthReport = remember(uiState, evaluatedAtoms.size) {
+    val healthReport = remember(uiState, evaluatedAtoms.size, auditRevision) {
         SystemHealthReport(
             environment = uiState.environment,
             offlineMode = uiState.offlineMode,
@@ -106,10 +111,15 @@ fun Phase0ShellScreen(
         )
     }
 
+    val diagnostics = remember(healthReport, guardSnapshot, uiState.statusMessage, auditRevision) {
+        DiagnosticsSnapshotEngine.capture(healthReport, guardSnapshot, auditChain, dailyRepo)
+    }
+
     fun dispatchRawAction(rawAction: String, reqId: String) {
         val typed = ActionEngine.parseActionString(rawAction, requestId = reqId)
         if (typed == null) {
             auditChain.append("ACTION_BLOCKED", "req=$reqId action=$rawAction")
+            auditRevision++
             uiState = stateStore.dispatch(OsAction.SetStatus("Blocked unregistered action: $rawAction"))
             return
         }
@@ -125,10 +135,12 @@ fun Phase0ShellScreen(
                     stateStore.dispatch(OsAction.Navigate(target))
                 }
                 auditChain.append("ACTION_ALLOWED", "req=$reqId action=${typed.actionId}")
+                auditRevision++
                 uiState = stateStore.dispatch(OsAction.SetStatus(result.message))
             }
             is ActionExecutionResult.Denied -> {
                 auditChain.append("ACTION_DENIED", "req=$reqId action=${typed.actionId} reason=${result.reasonCode}")
+                auditRevision++
                 uiState = stateStore.dispatch(
                     OsAction.SetStatus("Denied [${result.reasonCode}]: ${result.message}")
                 )
@@ -164,7 +176,7 @@ fun Phase0ShellScreen(
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Home")
+                        Text("Home (All Modules)")
                     }
                     Button(
                         onClick = {
@@ -174,6 +186,24 @@ fun Phase0ShellScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text("AI Core Console")
+                    }
+                    Button(
+                        onClick = {
+                            dispatchRawAction("navigate:daily", "drawer_daily")
+                            scope.launch { drawerState.close() }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Daily Workspace")
+                    }
+                    Button(
+                        onClick = {
+                            dispatchRawAction("navigate:modules", "drawer_modules")
+                            scope.launch { drawerState.close() }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Study, Voice & Bridge")
                     }
                     Button(
                         onClick = {
@@ -235,8 +265,8 @@ fun Phase0ShellScreen(
                                 color = tokens.primary
                             )
                             Text(
-                                text = "Offline: ${healthReport.offlineMode} • Vault Locked: ${healthReport.vaultLocked}",
-                                style = MaterialTheme.typography.bodyMedium,
+                                text = diagnostics.redactedSummaryLine,
+                                style = MaterialTheme.typography.bodySmall,
                                 color = tokens.text
                             )
                             Text(
@@ -274,90 +304,128 @@ fun Phase0ShellScreen(
                     }
                 }
 
-                if (uiState.activeRoute == "ai") {
-                    item {
-                        Phase1AiConsoleSection(
-                            tokens = tokens,
-                            guard = guardSnapshot,
-                            onNavigateRoute = { target ->
-                                dispatchRawAction("navigate:$target", "ai_approved_nav")
-                            }
-                        )
+                when (uiState.activeRoute) {
+                    "ai" -> {
+                        item {
+                            Phase1AiConsoleSection(
+                                tokens = tokens,
+                                guard = guardSnapshot,
+                                onNavigateRoute = { target ->
+                                    dispatchRawAction("navigate:$target", "ai_approved_nav")
+                                }
+                            )
+                        }
                     }
-                } else if (uiState.activeRoute == "health") {
-                    items(healthReport.subsystems, key = { it.name }) { sub ->
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = cardContainer),
-                            border = cardBorder
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(14.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween
+                    "daily" -> {
+                        item {
+                            Phase2DailyWorkspaceSection(
+                                tokens = tokens,
+                                dailyRepo = dailyRepo
+                            )
+                        }
+                    }
+                    "modules" -> {
+                        item {
+                            Phase3To6ModulesSection(
+                                tokens = tokens,
+                                accessLevel = uiState.accessLevel,
+                                onNavigateRoute = { target ->
+                                    dispatchRawAction("navigate:$target", "module_nav")
+                                }
+                            )
+                        }
+                    }
+                    "health" -> {
+                        items(healthReport.subsystems, key = { it.name }) { sub ->
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = cardContainer),
+                                border = cardBorder
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(14.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = sub.name,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = tokens.primary
+                                        )
+                                        Text(
+                                            text = sub.summary,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = tokens.text
+                                        )
+                                    }
                                     Text(
-                                        text = sub.name,
+                                        text = sub.state.name,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = tokens.accent
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    else -> {
+                        item {
+                            Phase1AiConsoleSection(
+                                tokens = tokens,
+                                guard = guardSnapshot,
+                                onNavigateRoute = { target ->
+                                    dispatchRawAction("navigate:$target", "ai_approved_nav")
+                                }
+                            )
+                        }
+                        item {
+                            Phase2DailyWorkspaceSection(
+                                tokens = tokens,
+                                dailyRepo = dailyRepo
+                            )
+                        }
+                        item {
+                            Phase3To6ModulesSection(
+                                tokens = tokens,
+                                accessLevel = uiState.accessLevel,
+                                onNavigateRoute = { target ->
+                                    dispatchRawAction("navigate:$target", "module_nav")
+                                }
+                            )
+                        }
+                        items(evaluatedAtoms.filter { it.visible }, key = { it.node.id }) { item ->
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = cardContainer),
+                                border = cardBorder
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = item.node.id,
                                         style = MaterialTheme.typography.titleSmall,
                                         color = tokens.primary
                                     )
                                     Text(
-                                        text = sub.summary,
+                                        text = "Type: ${item.node.type} • Enabled: ${item.enabled}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = tokens.text
                                     )
-                                }
-                                Text(
-                                    text = sub.state.name,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = tokens.accent
-                                )
-                            }
-                        }
-                    }
-                } else {
-                    item {
-                        Phase1AiConsoleSection(
-                            tokens = tokens,
-                            guard = guardSnapshot,
-                            onNavigateRoute = { target ->
-                                dispatchRawAction("navigate:$target", "ai_approved_nav")
-                            }
-                        )
-                    }
-                    items(evaluatedAtoms.filter { it.visible }, key = { it.node.id }) { item ->
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = cardContainer),
-                            border = cardBorder
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Text(
-                                    text = item.node.id,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = tokens.primary
-                                )
-                                Text(
-                                    text = "Type: ${item.node.type} • Enabled: ${item.enabled}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = tokens.text
-                                )
-                                item.lockReason?.let { reason ->
-                                    Text(
-                                        text = reason,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = tokens.danger
-                                    )
-                                }
-                                item.node.action?.let { act ->
-                                    Button(
-                                        onClick = { dispatchRawAction(act, "atom_${item.node.id}") },
-                                        enabled = item.enabled
-                                    ) {
-                                        Text(item.node.props["label"] ?: act)
+                                    item.lockReason?.let { reason ->
+                                        Text(
+                                            text = reason,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = tokens.danger
+                                        )
+                                    }
+                                    item.node.action?.let { act ->
+                                        Button(
+                                            onClick = { dispatchRawAction(act, "atom_${item.node.id}") },
+                                            enabled = item.enabled
+                                        ) {
+                                            Text(item.node.props["label"] ?: act)
+                                        }
                                     }
                                 }
                             }
