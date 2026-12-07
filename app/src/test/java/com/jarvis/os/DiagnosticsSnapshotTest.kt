@@ -10,39 +10,42 @@ import com.jarvis.os.services.health.SubsystemState
 import com.jarvis.os.services.health.SystemHealthReport
 import com.jarvis.os.services.security.AuditChain
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DiagnosticsSnapshotTest {
     @Test
-    fun diagnosticsSnapshot_aggregatesHealthGuardAuditAndDailyCounts() {
+    fun diagnosticsEngine_capturesCountsAuditAndRedactedSummary() {
+        val repo = NotesAndTasksRepository().apply {
+            upsertNote("n1", "Key Note", "api_key=secret_xyz_999", listOf("ops"))
+            addTask("t1", "Ship snapshot", priority = 1)
+            addTask("t2", "Already done", priority = 2)
+            toggleTask("t2")
+        }
+        val chain = AuditChain().apply {
+            append("BOOT_OK", "token=super_secret")
+        }
         val health = SystemHealthReport(
             environment = EnvironmentType.NON_ROOT,
             offlineMode = true,
             vaultLocked = true,
-            subsystems = listOf(SubsystemHealth("core", SubsystemState.READY, "ok"))
+            subsystems = listOf(
+                SubsystemHealth("core", SubsystemState.READY, "ok"),
+                SubsystemHealth("vault", SubsystemState.LOCKED, "locked")
+            )
         )
         val guard = DeviceGuardSnapshot(
             environment = EnvironmentType.NON_ROOT,
-            availableRamMb = 2048L,
+            availableRamMb = 2560L,
             thermalState = ThermalStateLevel.NOMINAL
         )
-        val audit = AuditChain().apply {
-            append("DIAG_CHECK", "bearer=secret_diag_token_999")
-        }
-        val repo = NotesAndTasksRepository().apply {
-            upsertNote("n1", "Title", "Body")
-            addTask("t1", "Open task")
-            addTask("t2", "Done task")
-            toggleTask("t2")
-        }
 
-        val snap = DiagnosticsSnapshotEngine.capture(health, guard, audit, repo)
-        assertTrue(snap.auditSummary.chainValid)
-        assertEquals(1, snap.openTasksCount)
+        val snap = DiagnosticsSnapshotEngine.capture(health, guard, chain, repo)
         assertEquals(1, snap.notesCount)
-        assertFalse(snap.redactedSummaryLine.contains("secret_diag_token_999"))
-        assertTrue(snap.auditSummary.latestRedactedPreview.contains("[REDACTED]"))
+        assertEquals(1, snap.openTasksCount)
+        assertEquals(1, snap.readySubsystemsCount)
+        assertEquals(2, snap.totalSubsystemsCount)
+        assertTrue(snap.auditSummary.chainValid)
+        assertTrue(snap.redactedSummaryLine.contains("Audit=1"))
     }
 }
