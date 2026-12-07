@@ -11,41 +11,27 @@ data class BridgeMessage(
 )
 
 sealed class BridgeDecision {
-    data class Approved(val sanitizedCommand: String, val targetDeviceId: String) : BridgeDecision()
+    data class Approved(val targetDeviceId: String, val sanitizedCommand: String) : BridgeDecision()
     data class Blocked(val code: String, val reason: String) : BridgeDecision()
 }
 
 object BridgeCommandGuard {
-    private val allowedPrefixAllowlist = setOf("ping", "status", "sync_notes", "clipboard_read")
+    private val allowedCommands = setOf("ping", "status", "sync_notes", "list_tasks")
 
     fun evaluate(message: BridgeMessage): BridgeDecision {
-        val devId = message.deviceId.trim()
-        val cleanCmd = SecretRedactor.redact(message.command.trim())
-
-        if (devId.isEmpty() || cleanCmd.isEmpty()) {
-            return BridgeDecision.Blocked("BRIDGE_EMPTY", "Device ID or command is empty.")
+        if (message.deviceId.isBlank()) {
+            return BridgeDecision.Blocked("BRIDGE_NO_DEVICE", "Target device ID missing.")
         }
         if (!message.pairedTrusted) {
-            return BridgeDecision.Blocked("BRIDGE_UNPAIRED", "Bridge device '$devId' is not paired or trusted.")
+            return BridgeDecision.Blocked("BRIDGE_UNPAIRED", "Device is not paired as trusted.")
         }
         if (message.riskTier == ActionRiskTier.HIGH || message.riskTier == ActionRiskTier.MAX) {
-            return BridgeDecision.Blocked(
-                "BRIDGE_HIGH_RISK",
-                "High/Max risk bridge command requires explicit local approval."
-            )
+            return BridgeDecision.Blocked("BRIDGE_HIGH_RISK", "High-risk bridge commands are blocked by default.")
         }
-
-        val cmdHead = cleanCmd.substringBefore(" ").lowercase()
-        if (cmdHead !in allowedPrefixAllowlist) {
-            return BridgeDecision.Blocked(
-                "BRIDGE_CMD_NOT_ALLOWED",
-                "Bridge command '$cmdHead' is not in safe allowlist."
-            )
+        val cleanCmd = SecretRedactor.redact(message.command.trim().lowercase())
+        if (cleanCmd !in allowedCommands) {
+            return BridgeDecision.Blocked("BRIDGE_CMD_BLOCKED", "Command '$cleanCmd' is not allowlisted.")
         }
-
-        return BridgeDecision.Approved(
-            sanitizedCommand = cleanCmd,
-            targetDeviceId = devId
-        )
+        return BridgeDecision.Approved(targetDeviceId = message.deviceId.trim(), sanitizedCommand = cleanCmd)
     }
 }
