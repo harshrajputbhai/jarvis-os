@@ -8,3 +8,4 @@ local.properties
 *.aab
 *.keystore
 *.jks
+REPO_BUNDLE.txt
