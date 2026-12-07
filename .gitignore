@@ -9,3 +9,7 @@ local.properties
 *.keystore
 *.jks
 REPO_BUNDLE.txt
+.kotlin/
+captures/
+.cxx/
+REPO_BUNDLE.txt

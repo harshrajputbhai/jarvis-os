@@ -1,10 +1,9 @@
 # JARVIS OS — Repository File Index
 
-Generated on: 2026-12-07 16:28:50 UTC
+Generated on: 2026-12-07 16:42:13 UTC
 
 ## Tracked / Project Files
 - `.github/workflows/android-ci.yml`
-- `.github/workflows/ci.yml`
 - `app/build.gradle.kts`
 - `app/proguard-rules.pro`
 - `app/src/main/AndroidManifest.xml`
@@ -12,6 +11,7 @@ Generated on: 2026-12-07 16:28:50 UTC
 - `app/src/main/assets/tokens/amoled.json`
 - `app/src/main/assets/tokens/dark.json`
 - `app/src/main/res/values/strings.xml`
+- `app/src/main/res/values/themes.xml`
 - `gradle/wrapper/gradle-wrapper.properties`
 - `scripts/check_kotlin_syntax.sh`
 - `scripts/export_repo_bundle.sh`

@@ -20,10 +20,10 @@ class RepoCompletenessTest {
         assertTrue(pin.isLocked(1000L))
 
         val r1 = pin.unlock("0000", 1000L)
-        assertTrue(r1 is PinUnlockResult.InvalidPin)
+        assertTrue(r1 is PinUnlockResult.WrongPin)
 
         val r2 = pin.unlock("0000", 1100L)
-        assertTrue(r2 is PinUnlockResult.InvalidPin)
+        assertTrue(r2 is PinUnlockResult.WrongPin)
 
         val r3 = pin.unlock("0000", 1200L)
         assertTrue(r3 is PinUnlockResult.LockedOut)

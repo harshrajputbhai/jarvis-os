@@ -1,6 +1,6 @@
 package com.jarvis.os
 
-import com.jarvis.os.engine.events.EventBus
+import com.jarvis.os.engine.state.EventBus
 import com.jarvis.os.engine.events.JarvisEvent
 import com.jarvis.os.engine.modules.ModuleManifest
 import com.jarvis.os.engine.modules.ModuleManifestVerifier
