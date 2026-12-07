@@ -365,10 +365,10 @@ private fun WorkVaultTab(daily: NotesAndTasksRepository, habits: HabitTrackerEng
     var taskIn by remember { mutableStateOf("") }
     var secretIn by remember { mutableStateOf("") }
     var cipherOut by remember { mutableStateOf("") }
-    var timerState by remember { mutableStateOf(daily.timerState()) }
+    var timerState by remember { mutableStateOf(daily.currentState()) }
 
     LaunchedEffect(timerState.running) {
-        while (timerState.running) { delay(1000); timerState = daily.tickTimer(1) }
+        while (timerState.running) { delay(1000); timerState = daily.tick(1) }
     }
 
     LazyColumn(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -377,9 +377,9 @@ private fun WorkVaultTab(daily: NotesAndTasksRepository, habits: HabitTrackerEng
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(String.format("STARK FOCUS TIMER • %02d:%02d", timerState.remainingSeconds / 60, timerState.remainingSeconds % 60), color = StarkGold, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { timerState = daily.startTimer(25 * 60) }) { Text("START 25M") }
-                        Button(onClick = { timerState = daily.pauseTimer() }) { Text("PAUSE") }
-                        Button(onClick = { timerState = daily.resetTimer(25 * 60) }) { Text("RESET") }
+                        Button(onClick = { timerState = daily.startFocus() }) { Text("START 25M") }
+                        Button(onClick = { timerState = daily.reset() }) { Text("PAUSE") }
+                        Button(onClick = { timerState = daily.reset() }) { Text("RESET") }
                     }
                 }
             }
@@ -389,7 +389,7 @@ private fun WorkVaultTab(daily: NotesAndTasksRepository, habits: HabitTrackerEng
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("MISSION TASKS & HABITS", color = StarkCyan, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
                     OutlinedTextField(value = taskIn, onValueChange = { taskIn = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Add mission task...", color = StarkMuted) })
-                    Button(onClick = { if (taskIn.isNotBlank()) { daily.addTask(taskIn); habits.createHabit(taskIn); taskIn = "" } }) { Text("ADD TASK & HABIT") }
+                    Button(onClick = { if (taskIn.isNotBlank()) { daily.addTask("t_${System.currentTimeMillis()}", taskIn); habits.createHabit("h_${System.currentTimeMillis()}", taskIn); taskIn = "" } }) { Text("ADD TASK & HABIT") }
                     daily.listTasks().forEach { t ->
                         Text("• ${t.title} [${if (t.completed) "DONE" else "ACTIVE"}]", color = StarkText, fontSize = 12.sp, modifier = Modifier.clickable { daily.toggleTask(t.id) })
                     }
