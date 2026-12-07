@@ -1,0 +1,30 @@
+{
+  "id": "theme.amoled",
+  "mode": "amoled",
+  "color": {
+    "primary": "#38BDF8",
+    "surface": "#000000",
+    "accent": "#22D3EE",
+    "danger": "#F43F5E",
+    "success": "#22C55E",
+    "text": "#FFFFFF"
+  },
+  "space": {
+    "xs": 4,
+    "sm": 8,
+    "md": 12,
+    "lg": 16,
+    "xl": 24,
+    "xxl": 32
+  },
+  "radius": {
+    "sm": 8,
+    "md": 12,
+    "lg": 16,
+    "xl": 24,
+    "pill": 999
+  },
+  "blur": {
+    "glass": 16
+  }
+}
