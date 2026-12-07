@@ -25,10 +25,21 @@ import com.jarvis.os.modules.study.KnowledgeStudyEngine
 import com.jarvis.os.services.security.AuditChain
 import android.util.Base64
 import com.jarvis.os.services.device.*
-import com.jarvis.os.services.telemetry.DeviceTelemetryMonitor
+import android.app.ActivityManager
+import android.content.Context
+import android.os.BatteryManager
 import kotlinx.coroutines.*
 import java.text.SimpleDateFormat
 import java.util.*
+
+data class HudDeviceStats(val batteryPct: Int, val isCharging: Boolean, val freeRamMb: Long, val totalRamMb: Long)
+private fun readDeviceStats(ctx: Context): HudDeviceStats {
+    val bm = ctx.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
+    val pct = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).coerceIn(0, 100)
+    val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+    val mi = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
+    return HudDeviceStats(pct, bm.isCharging, mi.availMem / (1024 * 1024), mi.totalMem / (1024 * 1024))
+}
 
 data class HudChatMsg(val sender: String, val text: String, val time: String)
 
@@ -51,13 +62,13 @@ fun JarvisHudApp(
 
     var activeTab by remember { mutableIntStateOf(0) }
     var input by remember { mutableStateOf("") }
-    var stats by remember { mutableStateOf(DeviceTelemetryMonitor.capture(ctx)) }
+    var stats by remember { mutableStateOf(readDeviceStats(ctx)) }
     val messages = remember {
         mutableStateListOf(HudChatMsg("J.A.R.V.I.S", "Mark-VII Holographic OS online. Sub-Agent Swarm, System Controls & Cloud/Nano Core ready.", nowTime()))
     }
 
     LaunchedEffect(Unit) {
-        while (true) { stats = DeviceTelemetryMonitor.capture(ctx); delay(5000) }
+        while (true) { stats = readDeviceStats(ctx); delay(5000) }
     }
 
     fun executeCommand(raw: String) {
@@ -89,11 +100,11 @@ fun JarvisHudApp(
             }
         } else if (CloudAiClient.getApiKey(ctx).isNotBlank()) {
             scope.launch {
-                val aiReply = withContext(Dispatchers.IO) { CloudAiClient.ask(ctx, q) } ?: brain.respond(q)
+                val aiReply = withContext(Dispatchers.IO) { CloudAiClient.ask(ctx, q) } ?: brain.respond(ctx, q, stats.batteryPct, stats.isCharging, stats.freeRamMb, stats.totalRamMb).text
                 messages.add(HudChatMsg("CORTEX-AI", aiReply, nowTime())); onSpeakText(aiReply)
             }
         } else {
-            val localReply = brain.respond(q)
+            val localReply = brain.respond(ctx, q, stats.batteryPct, stats.isCharging, stats.freeRamMb, stats.totalRamMb).text
             messages.add(HudChatMsg("NANO-CORE", localReply, nowTime())); onSpeakText(localReply)
         }
     }
@@ -309,7 +320,7 @@ private fun AiStudyTab(study: KnowledgeStudyEngine) {
     var keyStatus by remember { mutableStateOf(if (apiKey.isNotBlank()) "Key Active ($provider)" else "Offline Mode") }
     var qText by remember { mutableStateOf("") }
     var aText by remember { mutableStateOf("") }
-    var due by remember { mutableStateOf(study.dueCards()) }
+    var due by remember { mutableStateOf(study.dueForReview()) }
 
     LazyColumn(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
@@ -328,7 +339,7 @@ private fun AiStudyTab(study: KnowledgeStudyEngine) {
                 }
             }
         }
-        items(ModelRegistry.specs) { spec ->
+        items(ModelRegistry.defaultCatalog()) { spec ->
             Card(colors = CardDefaults.cardColors(containerColor = StarkPanel), border = BorderStroke(1.dp, StarkCyan.copy(alpha = 0.35f))) {
                 Column(Modifier.padding(10.dp)) {
                     Text("${spec.id} (${spec.quantization}) • ${spec.minRamMb} MB RAM", color = StarkCyan, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 12.sp)
@@ -342,7 +353,7 @@ private fun AiStudyTab(study: KnowledgeStudyEngine) {
                     Text("STUDY FLASHCARD ENGINE (DUE: ${due.size})", color = StarkCyan, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                     OutlinedTextField(value = qText, onValueChange = { qText = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Concept / Question", color = StarkMuted) })
                     OutlinedTextField(value = aText, onValueChange = { aText = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Answer", color = StarkMuted) })
-                    Button(onClick = { if (qText.isNotBlank() && aText.isNotBlank()) { study.addCard("card_${System.currentTimeMillis()}", qText, aText); qText = ""; aText = ""; due = study.dueCards() } }) { Text("ADD FLASHCARD") }
+                    Button(onClick = { if (qText.isNotBlank() && aText.isNotBlank()) { study.addOrUpdateCard("card_${System.currentTimeMillis()}", "General", qText, aText); qText = ""; aText = ""; due = study.dueForReview() } }) { Text("ADD FLASHCARD") }
                 }
             }
         }
