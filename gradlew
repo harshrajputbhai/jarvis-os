@@ -1,2 +1,9 @@
 #!/usr/bin/env sh
-exec gradle "$@"
+set -eu
+
+if command -v gradle >/dev/null 2>&1; then
+  exec gradle "$@"
+fi
+
+echo "Gradle binary not found in PATH. Install gradle or run inside CI environment." >&2
+exit 1
