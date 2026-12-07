@@ -14,16 +14,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        uses: actions/checkout@v4
 
       - name: Set up JDK 17
-        uses: actions/setup-java@c5195efecf7bd19b6ab0eb9d115c2b3332369223
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@3705330062d4785e3d7697410b97e9639e0713aa
+        uses: gradle/actions/setup-gradle@v4
 
       - name: Run lint, unit tests, and assemble debug APK
         run: ./gradlew lint test assembleDebug
