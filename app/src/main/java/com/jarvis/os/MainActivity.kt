@@ -1,59 +1,44 @@
 package com.jarvis.os
 
-import android.app.Activity
-import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
-import android.speech.RecognizerIntent
-import android.speech.tts.TextToSpeech
+import android.os.Looper
+import android.widget.ScrollView
+import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.runtime.*
-import com.jarvis.os.ui.hud.*
-import java.util.Locale
+import com.jarvis.os.ui.hud.JarvisHudApp
+import java.io.File
 
-class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
-    private var tts: TextToSpeech? = null
-    private var ttsReady = false
-    private var pendingVoice by mutableStateOf<String?>(null)
-
-    private val micLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
-        if (res.resultCode == Activity.RESULT_OK) {
-            res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let {
-                if (it.isNotBlank()) pendingVoice = it
-            }
-        }
-    }
+class MainActivity : ComponentActivity() {
+    @Volatile private var drawn = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        tts = TextToSpeech(this, this)
-        setContent {
-            MaterialTheme(
-                colorScheme = darkColorScheme(primary = StarkCyan, secondary = StarkGold, background = StarkBg, surface = StarkPanel),
-                typography = StarkTypography
-            ) {
-                JarvisHudApp(
-                    onSpeakText = { text -> if (ttsReady) tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis") },
-                    onRequestMic = {
-                        val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
-                        }
-                        runCatching { micLauncher.launch(i) }
-                    },
-                    externalVoiceQuery = pendingVoice,
-                    onVoiceQueryConsumed = { pendingVoice = null }
-                )
-            }
+        val crashFile = File(filesDir, "last_crash.txt")
+        val prev = if (crashFile.exists()) crashFile.readText() else null
+        if (!prev.isNullOrBlank()) {
+            crashFile.delete()
+            val tv = TextView(this)
+            tv.text = "PREVIOUS LOG:\n\n" + prev
+            tv.setTextColor(Color.parseColor("#FF5252"))
+            tv.textSize = 12f
+            tv.setPadding(36, 64, 36, 36)
+            tv.setBackgroundColor(Color.parseColor("#060B14"))
+            val sv = ScrollView(this)
+            sv.addView(tv)
+            setContentView(sv)
+            return
         }
+        Thread {
+            try { Thread.sleep(8000) } catch (_: Exception) {}
+            if (!drawn) {
+                val trace = Looper.getMainLooper().thread.stackTrace.joinToString("\n")
+                crashFile.writeText("MAIN THREAD STUCK:\n" + trace)
+                android.os.Process.killProcess(android.os.Process.myPid())
+            }
+        }.start()
+        setContent { JarvisHudApp() }
+        window.decorView.post { drawn = true }
     }
-
-    override fun onInit(status: Int) {
-        if (status == TextToSpeech.SUCCESS) { tts?.language = Locale.UK; tts?.setPitch(0.95f); ttsReady = true }
-    }
-
-    override fun onDestroy() { tts?.stop(); tts?.shutdown(); super.onDestroy() }
 }

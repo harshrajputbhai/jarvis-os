@@ -12,7 +12,7 @@ data class AuditEntry(
 )
 
 class AuditChain {
-    private val entries = ArrayList<AuditEntry>()
+    val entries = ArrayList<AuditEntry>()
     private var latestHash: String = "GENESIS"
 
     fun append(eventType: String, rawDetail: String, timestampMs: Long = System.currentTimeMillis()): AuditEntry {
